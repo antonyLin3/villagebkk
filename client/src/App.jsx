@@ -131,9 +131,9 @@ const Send = ({ busy, error, children }) => (
 );
 
 function Menu() {
-  // The QR opens the character creation page on a phone. It carries this page's own address,
-  // so show the menu from an address phones can reach (not localhost).
-  const register = `${location.origin}/register`;
+  // The QR opens the character creation page on a phone. A phone can't reach localhost,
+  // so that is swapped for this machine's LAN address (set in vite.config.js).
+  const register = `${location.origin.replace(/\/\/(localhost|127\.0\.0\.1)/, `//${__LAN_IP__}`)}/register`;
   return (
     <main className="menu">
       <section>
