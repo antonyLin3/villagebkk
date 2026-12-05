@@ -10,3 +10,4 @@
 .island-owned { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: #ffb84d22; border: 1px solid var(--glow); }
 .island-examples { margin: 8px 0 4px; }
 .island-examples .plain { width: auto; margin: 0; padding: 8px 12px; font-size: .85rem; }
+.village-island { height: min(55vh, 420px); margin-bottom: 12px; cursor: grab; }

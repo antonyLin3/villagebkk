@@ -15,7 +15,7 @@ The island is built in 3D on the phone, its owner claims it, and their character
    ```
 
    With `ANTHROPIC_API_KEY` set, Claude picks the biome, landmarks, name and tagline
-   (`inventIsland` in `src/providers/llm.provider.js`, at most 3 calls at a time). Without a key, when the
+   (`inventIsland` in `src/providers/llm.provider.js`, at most 3 calls at a time and 40 per 10 minutes). Without a key, when the
    model is busy or when it fails, a word-matching planner answers instantly (`planIsland` in
    `client/src/island/recipe.js`). Both only pick from fixed lists, and the server checks every recipe with
    `cleanIsland`. Previews are not saved. `reroll: 1, 2, …` gives a different take.
@@ -54,5 +54,7 @@ Log in as a demo avatar (for example `Mali`) to claim one. Demo avatars start wi
 ## Tests
 
 - `npm test` includes `src/island.test.js` (biome and landmark choice, night owls, valid recipes, rejecting made-up values).
-- `cd client && BASE_URL=http://localhost:5173 node tests/island.e2e.mjs` runs the three examples in a browser,
-  claims an island as Mali, reloads, and checks the character walks where the ground is tapped.
+- Browser test: start the API with `DATA_DIR=$(mktemp -d) ANTHROPIC_API_KEY= npm run demo` and the page with
+  `npm run dev` in `client/`, then `cd client && BASE_URL=http://localhost:5173 node tests/island.e2e.mjs`. It runs the
+  three examples, claims an island as Mali, reloads, checks a tap makes the character walk there, and checks a live
+  update does not rebuild the island.
