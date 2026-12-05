@@ -2,6 +2,7 @@
 // telling the story of a meeting. Both return null when the model is unavailable
 // or declines, and the caller falls back to plain template text.
 import Anthropic from '@anthropic-ai/sdk'
+import { THINGS } from '../../client/src/things.js'
 
 export const SHAPES = ['hills', 'islands', 'towers', 'forest']
 
@@ -58,9 +59,13 @@ export async function inventWorld(avatar) {
 }
 
 export function tellMeeting(a, b, host, timesMetBefore) {
+  // Things the owner placed give the two of them something to talk about and do together.
+  const things = [...new Set((host.world.things ?? []).map(t => THINGS[t.type]?.label).filter(Boolean))]
   return ask(
-    `${describe(a)}\n${describe(b)}\n<world name="${host.world.name}" owner="${host.name}">looks like: ${host.world.look}\nwhat happens here: ${host.world.happens}</world>\n\n` +
+    `${describe(a)}\n${describe(b)}\n<world name="${host.world.name}" owner="${host.name}">looks like: ${host.world.look}\nwhat happens here: ${host.world.happens}` +
+      `${things.length ? `\nthings ${host.name} has put here: ${things.join(', ')}` : ''}</world>\n\n` +
       `${a.name} and ${b.name} just ran into each other in this world. They have met ${timesMetBefore} time(s) before. ` +
+      `${things.length ? 'They talk about one of the things here and do it together. ' : ''}` +
       `Tell what happens between them in two or three short sentences, in the present tense. Plain text only.`,
   )
 }

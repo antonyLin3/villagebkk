@@ -6,6 +6,7 @@ import { tick, bondKey } from './sim.provider.js';
 import { tellMeeting, SHAPES } from './llm.provider.js';
 // The page builds its pickers from the same lists, so the two cannot drift apart.
 import { cleanLook, randomLook, colour } from '../../client/src/look.js';
+import { cleanThings, energyFrom } from '../../client/src/things.js';
 
 const TICK_MS = 20_000;
 
@@ -75,6 +76,11 @@ export function views(ids) {
     id: a.id,
     owner: a.name,
     ...a.world,
+    things: a.world.things ?? [],
+    // For the interaction module: the owner's look, hobbies, and how outgoing they are (a number, not their text).
+    ownerLook: a.look,
+    hobbies: a.hobbies,
+    energy: energyFrom(a.personality),
     here: (here[a.id] ?? []).map((o) => ({ id: o.id, name: o.name, look: o.look })),
   }));
   return ids.map((id) => {
@@ -125,7 +131,16 @@ export function login(input) {
 export function setWorld(me, input) {
   const world = cleanWorld(input);
   if (!world) throw fail(400, 'Fill in every field: name up to 40 characters, descriptions up to 300.');
-  me.world = world;
+  me.world = { ...world, things: me.world.things ?? [] }; // the form doesn't carry things; keep them
+  save();
+  changed();
+}
+
+// The things placed in this avatar's world, from the interaction module's build panel.
+export function setThings(me, input) {
+  const things = cleanThings(input?.things);
+  if (!things) throw fail(400, 'Send up to 12 known things, each inside your island.');
+  me.world = { ...me.world, things };
   save();
   changed();
 }

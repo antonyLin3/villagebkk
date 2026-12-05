@@ -6,6 +6,8 @@ import './app.css';
 
 // Loaded only on its own page: the city is large, and its stylesheet takes over the whole screen.
 const CityView = lazy(() => import('./city/CityView.jsx'));
+// The interaction module: islands, things to do together, and a follow camera. Also loaded on its own page.
+const InteractionsView = lazy(() => import('./interactions/InteractionsView.jsx'));
 
 function City() {
   const [health, setHealth] = useState('checking…');
@@ -160,6 +162,9 @@ function Menu() {
         <p className="dim">See everyone who lives here.</p>
         <a className="go" href="/world">
           Visualize the world
+        </a>
+        <a className="plain" href="/interactions">
+          Watch the avatars meet
         </a>
       </section>
     </main>
@@ -349,6 +354,13 @@ function Village({ village }) {
         <h1>The Village</h1>
       )}
 
+      {me && (
+        <p>
+          <a className="go" href="/interactions">
+            Build your world and watch {me.name} meet people
+          </a>
+        </p>
+      )}
       {me && <h2>The village</h2>}
       {!worlds.length && <p className="dim">Nobody lives here yet.</p>}
       <div id="grid">
@@ -435,9 +447,15 @@ export default function App() {
   }, [session]);
   const signedIn = () => setSession(session + 1);
 
-  // ponytail: four pages told apart by the address, with plain links between them. Add a router if this grows.
+  // ponytail: five pages told apart by the address, with plain links between them. Add a router if this grows.
   const page = location.pathname;
   if (page === '/world') return <City />;
+  if (page === '/interactions')
+    return (
+      <Suspense>
+        <InteractionsView village={village} />
+      </Suspense>
+    );
   if (page !== '/register' && page !== '/login') return <Menu />;
   if (!village) return null;
   if (village.me) return <Village village={village} />;
