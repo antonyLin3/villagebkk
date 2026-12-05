@@ -55,7 +55,8 @@ export default function InteractionsView() {
   }, []);
   const [failed, setFailed] = useState(false);
   const [note, setNote] = useState('');
-  const ready = village && village.worlds.length > 0;
+  // It starts from your own avatar: register or log in first, then your avatar is the hero here.
+  const ready = village && village.me && village.worlds.length > 0;
 
   useEffect(() => {
     if (!ready) return undefined;
@@ -90,6 +91,17 @@ export default function InteractionsView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
+  if (village && !village.me)
+    return (
+      <main className="menu">
+        <section>
+          <h1>Start with your avatar</h1>
+          <p className="dim">Register (or log in), and your avatar arrives here on its own island. People who like what you like come to meet it.</p>
+          <a className="go" href="/register">Register</a>
+          <a className="plain" href="/login">Log in with your avatar name</a>
+        </section>
+      </main>
+    );
   if (village && !village.worlds.length) return <main><p><a href="/">← Menu</a></p><h1>Nobody lives here yet</h1><p className="dim">Start the API with <code>npm run demo</code> to get some neighbours.</p></main>;
   return (
     <>
