@@ -1,8 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { SKINS, HAIR, OUTFITS, ACCESSORIES, randomLook } from './look.js';
 import { mountPreview, portrait } from './character.js';
 import './app.css';
+
+// Loaded only on its own page: the city is large, and its stylesheet takes over the whole screen.
+const CityView = lazy(() => import('./city/CityView.jsx'));
+
+function City() {
+  const [health, setHealth] = useState('checking…');
+  useEffect(() => {
+    fetch('/health')
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((data) => setHealth(data.status))
+      .catch(() => setHealth('offline'));
+  }, []);
+  return (
+    <Suspense>
+      <CityView status={health} />
+    </Suspense>
+  );
+}
 
 // One row of choices for a part of the character, built from the same lists the server checks against.
 function Chips({ part, legend, values, swatches, look, setLook }) {
@@ -112,6 +130,12 @@ const Send = ({ busy, error, children }) => (
   </>
 );
 
+const Back = () => (
+  <p>
+    <a href="/">← Menu</a>
+  </p>
+);
+
 function Menu() {
   // The QR opens the character creation page on a phone. It carries this page's own address,
   // so show the menu from an address phones can reach (not localhost).
@@ -147,6 +171,7 @@ function Register({ done }) {
   const [submit, busy, error] = useSubmit('POST', '/api/avatars', done);
   return (
     <main>
+      <Back />
       <h1>Create your avatar</h1>
       <p className="dim">
         It stands in for you: it gets its own piece of the village, wanders into other people's worlds, and makes
@@ -175,6 +200,7 @@ function Login({ done }) {
   const [submit, busy, error] = useSubmit('POST', '/api/login', done);
   return (
     <main>
+      <Back />
       <h1>Log in</h1>
       <p className="dim">
         Use the name you gave your avatar. New here? <a href="/register">Register</a>
@@ -297,6 +323,7 @@ const Face = ({ avatar, className }) => {
 
 // The village. Everyone sees the worlds and who is in them; someone with an avatar also sees
 // what it has been up to, its friends, and the two editors.
+// Only someone with an avatar gets here now: without one, /world shows the 3D city instead.
 function Village({ village }) {
   const [selected, setSelected] = useState();
   const { me, worlds, events, friends } = village;
@@ -307,9 +334,7 @@ function Village({ village }) {
 
   return (
     <main className={me ? '' : 'wide'}>
-      <p>
-        <a href="/">← Menu</a>
-      </p>
+      <Back />
       {me ? (
         <div id="me">
           {selfie && <img id="face" src={selfie} alt="" />}
@@ -412,9 +437,10 @@ export default function App() {
 
   // ponytail: four pages told apart by the address, with plain links between them. Add a router if this grows.
   const page = location.pathname;
-  if (page !== '/register' && page !== '/login' && page !== '/world') return <Menu />;
+  if (page === '/world') return <City />;
+  if (page !== '/register' && page !== '/login') return <Menu />;
   if (!village) return null;
-  if (page === '/world' || village.me) return <Village village={village} />;
+  if (village.me) return <Village village={village} />;
   // MOCK: sign-up saves nothing yet, so there is no avatar to show; go and watch the village instead.
   // Once the server creates the avatar, pass `signedIn` here like Login does.
   return page === '/login' ? <Login done={signedIn} /> : <Register done={() => location.assign('/world')} />;

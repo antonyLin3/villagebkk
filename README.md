@@ -20,7 +20,7 @@ npm run dev      # the page on :5173
 ```
 
 Open http://localhost:5173. The menu shows a registration QR on the left and a
-button to watch the village on the right. The QR carries the address the menu
+button on the right that opens the 3D city. The QR carries the address the menu
 was opened from, so on the big screen open it at `http://<your-computer's-IP>:5173`:
 phones on the same Wi-Fi can then scan it.
 
@@ -59,8 +59,14 @@ Page (`client/src/`, React + Vite):
 - `look.js`: what a character can look like. The page builds its pickers from
   these lists and the server checks against them.
 - `character.js`: the character builder's 3D side, in Three.js.
+- `city/`: the 3D city at `/world` (`createCity.js` is the scene, `CityView.jsx` the React wrapper):
+  restaurant, café, bakery, cinema, night market, an amusement park, and streets with traffic.
+  Drag to rotate, pinch or scroll to zoom, and use the Night and Tour buttons. Add `?night=1` to start at night.
 
-`npm test` runs the simulation and look tests.
+Design mockups are in `docs/design/`.
+
+`npm test` runs the simulation and look tests. Browser tests for the city: with the dev
+server running, `cd client && npm run test:e2e` (first time: `npx playwright install chromium`).
 
 ## Not built yet
 
@@ -69,5 +75,5 @@ Page (`client/src/`, React + Vite):
   (you can log in as one of them, for example `Mali`).
 - A PIN or join code. Login asks only for the avatar's name, so anyone who knows
   a name can log in as that avatar.
-- Characters walking around in a 3D village.
+- Characters walking around in the 3D city. Today it is a sample city: the live worlds only show to someone logged in.
 - Serving the built page from the API for a deployment (today Vite serves it in dev).
