@@ -1,4 +1,4 @@
-import { findByToken, login, onChange, register, setLook, setWorld, views } from '../providers/village.provider.js';
+import { build, findByToken, login, logout, onChange, register, setLook, setWorld, views } from '../providers/village.provider.js';
 
 // Controller: HTTP in, HTTP out. No logic here.
 // express.json() only parses JSON bodies, so a cross-site form post arrives empty and fails validation.
@@ -32,15 +32,23 @@ export function getStream(req, res) {
   res.write(`data: ${JSON.stringify(views([id])[0])}\n\n`);
 }
 
-// MOCK: register() only checks the form, so there is no avatar to sign this phone in to yet.
 export function createAvatar(req, res) {
   if (whoami(req)) return res.status(409).json({ error: 'You already have an avatar.' });
-  register(req.body);
-  res.status(201).json({ ok: true, mock: true });
+  signIn(req, res, 201, register(req.body));
 }
 
+// Logging in as another avatar logs this phone out of the one it had.
 export function createLogin(req, res) {
-  signIn(req, res, 200, login(req.body));
+  const before = whoami(req);
+  const token = login(req.body);
+  if (before && before !== findByToken(token)) logout(before);
+  signIn(req, res, 200, token);
+}
+
+export function createLogout(req, res) {
+  const me = whoami(req);
+  if (me) logout(me);
+  res.clearCookie('t').json({ ok: true });
 }
 
 const mine = (change) => (req, res) => {
@@ -50,4 +58,5 @@ const mine = (change) => (req, res) => {
   res.json({ ok: true });
 };
 export const putWorld = mine(setWorld);
+export const postRebuild = mine(build);
 export const putLook = mine(setLook);

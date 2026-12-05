@@ -136,7 +136,7 @@ const Back = () => (
   </p>
 );
 
-function Menu() {
+function Menu({ me }) {
   // The QR opens the character creation page on a phone. A phone can't reach localhost,
   // so that is swapped for this machine's LAN address (set in vite.config.js).
   const register = `${location.origin.replace(/\/\/(localhost|127\.0\.0\.1)/, `//${__LAN_IP__}`)}/register`;
@@ -148,11 +148,11 @@ function Menu() {
         <a className="qr" href="/register" aria-label="Register">
           <QRCodeSVG value={register} size={220} marginSize={2} />
         </a>
-        <a className="go" href="/register">
-          Register
+        <a className="go" href={me ? '/me' : '/register'}>
+          {me ? 'My avatar' : 'Register'}
         </a>
         <a className="plain" href="/login">
-          Log in with your avatar name
+          {me ? 'Log in as another avatar' : 'Log in with your avatar name'}
         </a>
       </section>
       <section>
@@ -167,7 +167,6 @@ function Menu() {
 }
 
 function Register({ done }) {
-  const [look, setLook] = useState(randomLook);
   const [submit, busy, error] = useSubmit('POST', '/api/avatars', done);
   return (
     <main>
@@ -177,17 +176,30 @@ function Register({ done }) {
         It stands in for you: it gets its own piece of the village, wanders into other people's worlds, and makes
         friends while you watch. Already have one? <a href="/login">Log in</a>
       </p>
-      <form className="card" onSubmit={(e) => submit(e, look)}>
-        <Builder look={look} setLook={setLook} />
-        <label htmlFor="r-name">Your avatar's name</label>
+      <form className="card" onSubmit={submit}>
+        <label htmlFor="r-name">Nickname</label>
         <input id="r-name" name="name" type="text" maxLength="30" required autoComplete="off" />
-        {/* ponytail: free text. Switch to a country list if the answers need to be counted. */}
-        <label htmlFor="r-nationality">Nationality</label>
-        <input id="r-nationality" name="nationality" type="text" maxLength="60" required autoComplete="off" />
+        <label htmlFor="r-appearance">What your avatar looks like</label>
+        <textarea
+          id="r-appearance"
+          name="appearance"
+          maxLength="300"
+          required
+          placeholder="A person, a creature, anything: a tall robot with a red scarf, a tiny green dragon…"
+        />
+        <p className="dim hint">It will be built out of blocks, in the village's voxel style.</p>
         <label htmlFor="r-personality">Personality</label>
         <textarea id="r-personality" name="personality" maxLength="500" required placeholder="How would a friend describe you?" />
         <label htmlFor="r-hobbies">Hobbies</label>
         <input id="r-hobbies" name="hobbies" type="text" maxLength="200" required placeholder="What do you love doing?" />
+        <label htmlFor="r-world">Your world</label>
+        <textarea
+          id="r-world"
+          name="worldType"
+          maxLength="300"
+          required
+          placeholder="What kind of place does your avatar live in? A floating island of bookshops, a neon night market…"
+        />
         <Send busy={busy} error={error}>
           Create my avatar
         </Send>
@@ -343,6 +355,11 @@ function Village({ village }) {
             <p className="dim" style={{ margin: 0 }}>
               {at.id === me.id ? `is at home in ${mine.name}.` : `is visiting ${at.name}.`}
             </p>
+            {me.building && (
+              <p className="dim" role="status" style={{ margin: 0 }}>
+                Claude is building your character and world. They will appear here in about half a minute.
+              </p>
+            )}
           </div>
         </div>
       ) : (
@@ -411,13 +428,27 @@ function Village({ village }) {
             </ul>
           </div>
 
-          <h2>Your character</h2>
-          <Editor summary="Change how you look">{(close) => <LookForm me={me} close={close} />}</Editor>
+          {/* A character Claude built from a description has no parts to pick from. */}
+          {!me.look.boxes && (
+            <>
+              <h2>Your character</h2>
+              <Editor summary="Change how you look">{(close) => <LookForm me={me} close={close} />}</Editor>
+            </>
+          )}
 
           <h2>Your world</h2>
           <Editor summary="Change how it looks and what happens there">
             {(close) => <WorldForm mine={mine} close={close} />}
           </Editor>
+
+          {me.prompted && (
+            <button type="button" className="plain" disabled={me.building} onClick={() => fetch('/api/rebuild', { method: 'POST' })}>
+              {me.building ? 'Building…' : 'Build my character and world again'}
+            </button>
+          )}
+          <button type="button" className="plain" onClick={() => fetch('/api/logout', { method: 'POST' }).then(() => location.assign('/'))}>
+            Log out
+          </button>
         </>
       )}
     </main>
@@ -427,21 +458,20 @@ function Village({ village }) {
 export default function App() {
   // One live stream carries everything: who this phone is, every world, and its own feed.
   const [village, setVillage] = useState();
-  const [session, setSession] = useState(0); // bumped after signing in, so the stream reconnects knowing who we are
   useEffect(() => {
     const stream = new EventSource('/api/stream');
     stream.onmessage = (e) => setVillage(JSON.parse(e.data));
     return () => stream.close();
-  }, [session]);
-  const signedIn = () => setSession(session + 1);
+  }, []);
+  const toMe = () => location.assign('/me'); // a fresh page reconnects the stream as the new avatar
 
-  // ponytail: four pages told apart by the address, with plain links between them. Add a router if this grows.
+  // ponytail: five pages told apart by the address, with plain links between them. Add a router if this grows.
   const page = location.pathname;
   if (page === '/world') return <City />;
-  if (page !== '/register' && page !== '/login') return <Menu />;
+  if (!['/register', '/login', '/me'].includes(page)) return <Menu me={village?.me} />;
   if (!village) return null;
+  // The login form always shows, so someone with an avatar can switch to another one.
+  if (page === '/login') return <Login done={toMe} />;
   if (village.me) return <Village village={village} />;
-  // MOCK: sign-up saves nothing yet, so there is no avatar to show; go and watch the village instead.
-  // Once the server creates the avatar, pass `signedIn` here like Login does.
-  return page === '/login' ? <Login done={signedIn} /> : <Register done={() => location.assign('/world')} />;
+  return page === '/me' ? <Login done={toMe} /> : <Register done={toMe} />;
 }

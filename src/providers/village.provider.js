@@ -3,9 +3,9 @@ import { randomBytes, createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Avatar } from '../models/avatar.model.js';
 import { tick, bondKey } from './sim.provider.js';
-import { tellMeeting, SHAPES } from './llm.provider.js';
+import { inventLook, inventWorld, tellMeeting, SHAPES } from './llm.provider.js';
 // The page builds its pickers from the same lists, so the two cannot drift apart.
-import { cleanLook, randomLook, colour } from '../../client/src/look.js';
+import { cleanBoxes, cleanLook, randomLook, colour } from '../../client/src/look.js';
 
 const TICK_MS = 20_000;
 
@@ -53,7 +53,7 @@ function plainWorld(avatar) {
   const [ground, accent] = PALETTES[n % PALETTES.length];
   return {
     name: `${avatar.name}'s place`,
-    look: 'A quiet corner of the village.',
+    look: avatar.worldType ?? 'A quiet corner of the village.',
     happens: `People here enjoy ${avatar.hobbies}.`,
     ground,
     accent,
@@ -80,7 +80,8 @@ export function views(ids) {
   return ids.map((id) => {
     const me = state.avatars[id];
     return {
-      me: me ? { id, name: me.name, look: me.look } : null,
+      // `prompted` is false for the demo neighbours, who have no description for Claude to build from.
+      me: me ? { id, name: me.name, look: me.look, building: building.has(id), prompted: Boolean(me.appearance) } : null,
       worlds,
       events: me
         ? state.events.filter((e) => e.who.includes(id)).slice(-50).reverse().map(({ t, text }) => ({ t, text }))
@@ -95,19 +96,50 @@ export function views(ids) {
   });
 }
 
-// MOCK: checks the form and answers as if it worked, but creates nothing.
-// The real sign-up is not written yet. It should build the Avatar, give it a world
-// (inventWorld from llm.provider.js, or plainWorld when the model is unavailable), keep it in
-// state.avatars, save, call changed(), and return a token the way login() does.
+// Asks Claude for the avatar's voxel character and its world, from what its owner typed at sign-up.
+// Nobody waits on this: every open phone sees the result arrive, and until then the avatar keeps what it has.
+const building = new Set();
+export function build(avatar) {
+  if (!avatar.appearance) throw fail(400, 'This avatar has no description to build from.');
+  if (building.has(avatar.id)) return;
+  building.add(avatar.id);
+  const { look, world } = avatar;
+  changed();
+  Promise.all([inventLook(avatar), inventWorld(avatar)])
+    .then(([boxes, invented]) => {
+      // Keep whatever the participant changed by hand while the model was working.
+      if (avatar.look === look) avatar.look = cleanBoxes(boxes) ?? look;
+      if (avatar.world === world) avatar.world = cleanWorld(invented) ?? world;
+      save();
+    })
+    .catch(console.error)
+    .finally(() => {
+      building.delete(avatar.id);
+      changed();
+    });
+}
+
+// Sign-up answers straight away with a stand-in character and world, then Claude builds the real ones
+// from the two prompts (about a minute) and every open phone sees them arrive.
+// ponytail: each sign-up costs two model calls and nothing limits sign-ups. Add a join code if the link gets out.
 export function register(input) {
   const name = text(input?.name, 30);
-  const nationality = text(input?.nationality, 60);
+  const appearance = text(input?.appearance, 300);
   const personality = text(input?.personality, 500);
   const hobbies = text(input?.hobbies, 200);
-  if (!name || !nationality || !personality || !hobbies)
-    throw fail(400, 'Fill in a name (up to 30 characters), a nationality (up to 60), a personality (up to 500) and hobbies (up to 200).');
-  if (!cleanLook(input)) throw fail(400, 'Pick a look for your character.');
+  const worldType = text(input?.worldType, 300);
+  if (!name || !appearance || !personality || !hobbies || !worldType)
+    throw fail(400, 'Fill in every field: name up to 30 characters, personality up to 500, hobbies up to 200, and up to 300 each for the character and the world.');
   if (byName(name)) throw fail(409, 'That name is taken. Pick another one.'); // people log in with it
+
+  const avatar = new Avatar({ name, appearance, personality, hobbies, worldType, look: randomLook() });
+  avatar.world = plainWorld(avatar);
+  const token = randomBytes(24).toString('hex');
+  avatar.tokenHash = hash(token);
+  state.avatars[avatar.id] = avatar;
+  save();
+  build(avatar);
+  return token;
 }
 
 // ponytail: the name is the only credential, so anyone who knows a name can log in as that avatar,
@@ -120,6 +152,11 @@ export function login(input) {
   found.tokenHash = hash(token);
   save();
   return token;
+}
+
+export function logout(me) {
+  me.tokenHash = null;
+  save();
 }
 
 export function setWorld(me, input) {
@@ -174,7 +211,7 @@ if (process.argv.includes('--demo') && !Object.keys(state.avatars).length) {
     ['Aiko', 'dreamy and gentle', 'watercolours, gardening'],
     ['Sam', 'practical tinkerer', 'bikes, coffee'],
   ]) {
-    const avatar = new Avatar({ name, nationality: 'Demo', personality, hobbies, look: randomLook() });
+    const avatar = new Avatar({ name, personality, hobbies, look: randomLook() });
     avatar.world = plainWorld(avatar);
     state.avatars[avatar.id] = avatar;
   }
