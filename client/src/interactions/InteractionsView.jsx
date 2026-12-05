@@ -42,8 +42,15 @@ export function toPeople(village) {
   });
 }
 
-export default function InteractionsView({ village }) {
+export default function InteractionsView() {
   const mount = useRef(null);
+  const [village, setVillage] = useState();
+  useEffect(() => {
+    fetch('/api/village')
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then(setVillage)
+      .catch(() => setVillage({ worlds: [], me: null }));
+  }, []);
   const [failed, setFailed] = useState(false);
   const [note, setNote] = useState('');
   const ready = village && village.worlds.length > 0;

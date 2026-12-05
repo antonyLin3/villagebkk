@@ -39,6 +39,12 @@ export function createAvatar(req, res) {
   res.status(201).json({ ok: true, mock: true });
 }
 
+// One snapshot of the village as this phone sees it. The interaction module only needs a starting
+// point, and a plain request also gets through proxies that hold back streams.
+export function getVillage(req, res) {
+  res.set('cache-control', 'no-store').json(views([whoami(req)?.id])[0]);
+}
+
 export function createLogin(req, res) {
   signIn(req, res, 200, login(req.body));
 }

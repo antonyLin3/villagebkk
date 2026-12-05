@@ -453,7 +453,7 @@ export default function App() {
   if (page === '/interactions')
     return (
       <Suspense>
-        <InteractionsView village={village} />
+        <InteractionsView />
       </Suspense>
     );
   if (page !== '/register' && page !== '/login') return <Menu />;
