@@ -43,6 +43,15 @@ export function buildCharacter(look) {
   const g = new THREE.Group()
   g.userData.arms = []
 
+  if (look.boxes) {
+    const U = 2 / 24 // one voxel: the grid is 24 tall and a character is 2 units tall
+    look.boxes.forEach((b, i) => {
+      const grow = i * 1e-4 // later boxes are a hair bigger, so details laid over a body do not flicker
+      add(g, G.box, b.c, [(b.x + b.w / 2 - 8) * U, (b.y + b.h / 2) * U, (b.z + b.d / 2 - 8) * U], [b.w * U + grow, b.h * U + grow, b.d * U + grow])
+    })
+    return g
+  }
+
   for (const x of [-0.15, 0.15]) {
     add(g, G.leg, wears('dress') ? skin : wears('overalls') ? c : JEANS, [x, 0.3, 0])
     add(g, G.sphere, CLOTH, [x, 0.07, 0.05], [0.13, 0.08, 0.19]) // shoe
@@ -167,7 +176,8 @@ export function mountPreview(canvas) {
   }
 }
 
-// A small head-and-shoulders picture of a look, as an image URL. Each look is drawn once.
+// A small picture of a look, as an image URL: head and shoulders, or the whole body for a voxel character
+// (its head could be anywhere). Each look is drawn once.
 // Returns undefined when the phone cannot do WebGL.
 const portraits = new Map()
 let studio
@@ -179,14 +189,14 @@ export function portrait(look) {
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
       renderer.setSize(128, 128, false)
       const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50)
-      camera.position.set(0, HEAD + 0.05, 3.3)
-      camera.lookAt(0, HEAD - 0.03, 0)
       studio = { renderer, camera, scene: litScene() }
     } catch {
       studio = null
     }
   }
   if (!studio) return
+  studio.camera.position.set(0, ...(look.boxes ? [1.15, 4.8] : [HEAD + 0.05, 3.3]))
+  studio.camera.lookAt(0, look.boxes ? 1 : HEAD - 0.03, 0)
   const character = buildCharacter(look)
   character.rotation.y = 0.35
   studio.scene.add(character)

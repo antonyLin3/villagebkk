@@ -24,6 +24,17 @@ export function cleanLook(l) {
   return Object.values(look).every(Boolean) ? look : null
 }
 
+// A character Claude built from a description: coloured boxes on a voxel grid 16 wide (x),
+// 24 tall (y, 0 is the ground) and 16 deep (z, the front). Boxes that do not fit are dropped.
+export function cleanBoxes(l) {
+  const fits = (at, size, max) => Number.isInteger(at) && Number.isInteger(size) && at >= 0 && size >= 1 && at + size <= max
+  const boxes = (Array.isArray(l?.boxes) ? l.boxes : [])
+    .filter(b => b && fits(b.x, b.w, 16) && fits(b.y, b.h, 24) && fits(b.z, b.d, 16) && colour(b.c))
+    .slice(0, 100)
+    .map(({ x, y, z, w, h, d, c }) => ({ x, y, z, w, h, d, c }))
+  return boxes.length ? { boxes } : null
+}
+
 export function randomLook(rand = Math.random) {
   const any = list => list[Math.floor(rand() * list.length)]
   return {
