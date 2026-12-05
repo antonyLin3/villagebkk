@@ -13,3 +13,4 @@ The web app opens on a 3D city (Three.js): restaurant, café, bakery, cinema, ni
 
 - City code: `client/src/city/createCity.js` (scene) and `CityView.jsx` (React wrapper)
 - Design mockups: `docs/design/`
+- Browser tests: with the dev server running, `cd client && npm run test:e2e` (first time: `npx playwright install chromium`)

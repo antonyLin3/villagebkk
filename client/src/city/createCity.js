@@ -37,6 +37,7 @@ export function createCity(container, { night: startNight = false, onClock } = {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 10, far: 280 });
+  sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun);
 
   /* ---------- helpers ---------- */
@@ -336,8 +337,9 @@ export function createCity(container, { night: startNight = false, onClock } = {
     const fw = group(cx - 1, SLAB, cz - 5);
     const steel = mat(0xffffff, { metalness: 0.3, roughness: 0.4 });
     for (const z of [-1.3, 1.3]) for (const sx of [-1, 1]) {
-      const leg = box(0.3, 12, 0.3, steel, sx * 2.6, 5.6, z, fw);
-      leg.rotation.z = -sx * 0.23;
+      // legs run from the ground (x = ±2.6) up to the hub at y = 11
+      const leg = box(0.3, Math.hypot(2.6, 11), 0.3, steel, sx * 1.3, 5.5, z, fw);
+      leg.rotation.z = sx * Math.atan2(2.6, 11);
     }
     wheel = group(0, 11, 0, 0, fw);
     const rimMat = glow(0xff8fab, 1.8);
@@ -396,13 +398,13 @@ export function createCity(container, { night: startNight = false, onClock } = {
   }
   for (const ix of ROADS) for (const iz of ROADS) { trafficPole(ix + 4.6, iz + 4.6); trafficPole(ix - 4.6, iz - 4.6); }
 
-  // cycle: 0-6.5 E-W green, 6.5-8 yellow, all red, 8.5-14.5 N-S green, 14.5-15.5 yellow, all red
-  const CYCLE = 16;
+  // cycle: 0-6 E-W green, 6-8 yellow, 1s all red, 9-15 N-S green, 15-17 yellow, 1s all red
+  const CYCLE = 18;
   function lightState(t) {
     const p = t % CYCLE;
     return {
-      H: p < 6.5 ? 'g' : p < 8 ? 'y' : 'r',
-      V: p < 8.5 ? 'r' : p < 14.5 ? 'g' : p < 15.5 ? 'y' : 'r',
+      H: p < 6 ? 'g' : p < 8 ? 'y' : 'r',
+      V: p < 9 ? 'r' : p < 15 ? 'g' : p < 17 ? 'y' : 'r',
     };
   }
 
@@ -461,6 +463,8 @@ export function createCity(container, { night: startNight = false, onClock } = {
       const type = r < 0.12 ? 'bus' : r < 0.3 ? 'taxi' : r < 0.42 ? 'tuktuk' : 'car';
       const car = makeVehicle(type);
       car.s = -HALF + (i + rand(0, 0.4)) * LEN / n;
+      // never spawn inside an intersection (or on its stop line)
+      while (ROADS.some((I) => Math.abs(car.s - I) < car.len / 2 + 5)) car.s += 2;
       car.lane = lane;
       car.g.rotation.y = axis === 'H' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? -Math.PI / 2 : Math.PI / 2);
       lane.cars.push(car);
@@ -471,6 +475,7 @@ export function createCity(container, { night: startNight = false, onClock } = {
   function updateCar(car, dt, lights) {
     const L = car.lane;
     let target = car.maxV;
+    let limit = Infinity;           // how far the car may move before a stop line
     const st = lights[L.axis];
     if (st !== 'g') {
       let best = Infinity;
@@ -478,8 +483,12 @@ export function createCity(container, { night: startNight = false, onClock } = {
         const d = (I - car.s) * L.dir - (car.len / 2 + 4.6);
         if (d > -0.3 && d < best) best = d;
       }
-      const goThroughYellow = st === 'y' && best < 2.5;
-      if (best < 30 && !goThroughYellow) target = Math.min(target, Math.max(0, best) * 1.4);
+      // only a car already moving and too close to brake may run a yellow
+      const goThroughYellow = st === 'y' && best < 2.5 && car.v > 4;
+      if (best < 30 && !goThroughYellow) {
+        target = Math.min(target, Math.max(0, best) * 1.4);
+        limit = Math.max(0, best);
+      }
     }
     for (const o of L.cars) {
       if (o === car) continue;
@@ -490,7 +499,9 @@ export function createCity(container, { night: startNight = false, onClock } = {
     const dv = target - car.v;
     car.v += Math.max(-14 * dt, Math.min(5 * dt, dv));
     car.v = Math.max(0, car.v);
-    car.s += car.v * dt * L.dir;
+    let step = car.v * dt;
+    if (step > limit) { step = limit; car.v = 0; }   // never roll over a red stop line
+    car.s += step * L.dir;
     if (car.s > HALF) car.s -= LEN;
     if (car.s < -HALF) car.s += LEN;
     if (L.axis === 'H') car.g.position.set(car.s, 0, L.off); else car.g.position.set(L.off, 0, car.s);
@@ -566,14 +577,15 @@ export function createCity(container, { night: startNight = false, onClock } = {
   /* ---------- loop ---------- */
   const clock = new THREE.Clock();
   let frame = 0, lastClock = '';
-  let minutes = 8 * 60;
+  let minutes = 8 * 60, simT = 0;
   function tick() {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
 
     night += (nightTarget - night) * Math.min(1, dt * 2);
     applyNight();
 
-    const lights = lightState(t);
+    simT += dt;                     // lights follow simulated time, so slow devices stay in sync with the cars
+    const lights = lightState(simT);
     for (const ax of ['H', 'V']) for (const k of ['r', 'y', 'g']) {
       const on = lights[ax] === k;
       lightMats[ax][k].emissiveIntensity = on ? 2.2 : 0;
@@ -605,7 +617,7 @@ export function createCity(container, { night: startNight = false, onClock } = {
     const label = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
     if (label !== lastClock) { lastClock = label; onClock?.(label); }
 
-    controls.update();
+    controls.update(dt);
     renderer.render(scene, camera);
     frame = requestAnimationFrame(tick);
   }
@@ -622,7 +634,9 @@ export function createCity(container, { night: startNight = false, onClock } = {
   ro.observe(container);
 
   return {
-    lanes, people,
+    lanes, people, scene, camera,
+    isNight: () => nightTarget === 1,
+    isTour: () => controls.autoRotate,
     setNight(on) { nightTarget = on ? 1 : 0; },
     setTour(on) { controls.autoRotate = on; },
     dispose() {

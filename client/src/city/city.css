@@ -6,3 +6,8 @@ body { overflow: hidden; background: #bfe3f2; font-family: system-ui, -apple-sys
 .pill { pointer-events: auto; background: rgba(255, 250, 240, .93); color: #5a3a22; border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 14px; box-shadow: 0 4px 14px rgba(0, 0, 0, .14); }
 button.pill { border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 14px; }
 .city-hint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 13px; white-space: nowrap; }
+.city-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: linear-gradient(#bfe3f2, #9fd38a); }
+.city-fallback-card { max-width: 420px; text-align: center; color: #5a3a22; background: rgba(255, 250, 240, .95); border-radius: 20px; padding: 28px 24px; box-shadow: 0 8px 30px rgba(0, 0, 0, .12); }
+.city-fallback-icon { font-size: 48px; }
+.city-fallback-card h1 { font-size: 20px; margin: 8px 0; }
+.city-fallback-card p { margin: 0; line-height: 1.5; }
