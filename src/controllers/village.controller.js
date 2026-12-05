@@ -1,4 +1,4 @@
-import { findByToken, login, onChange, register, setLook, setThings, setWorld, talk, views } from '../providers/village.provider.js';
+import { build, claimIsland, findByToken, login, logout, onChange, previewIsland, register, setLook, setThings, setWorld, talk, views } from '../providers/village.provider.js';
 
 // Controller: HTTP in, HTTP out. No logic here.
 // express.json() only parses JSON bodies, so a cross-site form post arrives empty and fails validation.
@@ -32,11 +32,9 @@ export function getStream(req, res) {
   res.write(`data: ${JSON.stringify(views([id])[0])}\n\n`);
 }
 
-// MOCK: register() only checks the form, so there is no avatar to sign this phone in to yet.
 export function createAvatar(req, res) {
   if (whoami(req)) return res.status(409).json({ error: 'You already have an avatar.' });
-  register(req.body);
-  res.status(201).json({ ok: true, mock: true });
+  signIn(req, res, 201, register(req.body));
 }
 
 // One snapshot of the village as this phone sees it. The interaction module only needs a starting
@@ -45,8 +43,18 @@ export function getVillage(req, res) {
   res.set('cache-control', 'no-store').json(views([whoami(req)?.id])[0]);
 }
 
+// Logging in as another avatar logs this phone out of the one it had.
 export function createLogin(req, res) {
-  signIn(req, res, 200, login(req.body));
+  const before = whoami(req);
+  const token = login(req.body);
+  if (before && before !== findByToken(token)) logout(before);
+  signIn(req, res, 200, token);
+}
+
+export function createLogout(req, res) {
+  const me = whoami(req);
+  if (me) logout(me);
+  res.clearCookie('t').json({ ok: true });
 }
 
 const mine = (change) => (req, res) => {
@@ -56,10 +64,22 @@ const mine = (change) => (req, res) => {
   res.json({ ok: true });
 };
 export const putWorld = mine(setWorld);
+export const postRebuild = mine(build);
 export const putLook = mine(setLook);
 export const putThings = mine(setThings);
 
 // The lines two avatars say when they meet in the interaction module.
 export async function createTalk(req, res) {
   res.json(await talk(req.body));
+}
+
+
+// Any phone can preview an island (registration does it before the avatar exists); only an avatar can claim one.
+export async function createIslandPreview(req, res) {
+  res.json(await previewIsland(req.body));
+}
+export function putIsland(req, res) {
+  const me = whoami(req);
+  if (!me) return res.status(401).json({ error: 'Create an avatar or log in before claiming an island.' });
+  res.json(claimIsland(me, req.body));
 }

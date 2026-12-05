@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildCharacter } from '../character.js';
 
 /**
  * Builds the animated 3D city inside `container`.
@@ -546,6 +547,37 @@ export function createCity(container, { night: startNight = false, onClock } = {
     o.g.position.set(x, SLAB + Math.abs(Math.sin(t * 7 + o.bob)) * 0.08, z);
   }
 
+  /* ---------- the village's real avatars, strolling round the central plaza under their names ---------- */
+  const avatars = new Map(); // avatar id -> its stroller
+  function nameTag(name) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 96;
+    const x = c.getContext('2d');
+    x.font = '600 52px system-ui, sans-serif';
+    const w = Math.min(500, x.measureText(name).width + 48);
+    x.fillStyle = '#14121fcc'; x.beginPath(); x.roundRect(256 - w / 2, 8, w, 80, 40); x.fill();
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, 256, 50, 460);
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+    tag.scale.set(4.2, 0.8, 1); tag.position.y = 2.75; tag.renderOrder = 10;
+    return tag;
+  }
+  function setAvatars(list) {
+    const leave = (id) => { const o = avatars.get(id); o.tag.material.map.dispose(); o.tag.material.dispose(); scene.remove(o.g); people.splice(people.indexOf(o), 1); avatars.delete(id); };
+    for (const id of avatars.keys()) if (!list.some((a) => a.id === id)) leave(id);
+    for (const a of list) {
+      const key = a.name + JSON.stringify(a.look), was = avatars.get(a.id);
+      if (was?.key === key) continue;
+      if (was) leave(a.id); // a new look (Claude finished building it): swap the body, keep the place in the walk
+      const g = new THREE.Group(), tag = nameTag(a.name);
+      const body = buildCharacter(a.look);
+      body.traverse((m) => { m.castShadow = true; });
+      g.add(body, tag); g.scale.setScalar(1.15); // a little bigger than the extras, so they stand out
+      scene.add(g);
+      const o = { g, tag, key, kind: 'circle', cx: 0, cz: 0, r: was?.r ?? rand(5.6, 6.3), a: was?.a ?? rand(0, 6.28), v: was?.v ?? rand(0.12, 0.22) * (Math.random() < 0.5 ? 1 : -1), bob: rand(0, 6) };
+      avatars.set(a.id, o); people.push(o);
+    }
+  }
+
   /* ---------- sky: clouds + balloon ---------- */
   const clouds = [];
   const cloudMat = mat(0xffffff, { flatShading: true });
@@ -634,7 +666,7 @@ export function createCity(container, { night: startNight = false, onClock } = {
   ro.observe(container);
 
   return {
-    lanes, people, scene, camera,
+    lanes, people, scene, camera, setAvatars,
     isNight: () => nightTarget === 1,
     isTour: () => controls.autoRotate,
     setNight(on) { nightTarget = on ? 1 : 0; },
@@ -643,6 +675,7 @@ export function createCity(container, { night: startNight = false, onClock } = {
       cancelAnimationFrame(frame);
       ro.disconnect();
       controls.dispose();
+      setAvatars([]); // their shapes and materials are shared with the rest of the page, so they must not be disposed below
       scene.traverse((o) => {
         o.geometry?.dispose();
         for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); }
