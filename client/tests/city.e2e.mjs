@@ -1,10 +1,10 @@
-// Browser test for the 3D city home page.
-// Usage: start the app (npm run dev), then: BASE_URL=http://localhost:5173 npm run test:e2e
+// Browser test for the 3D city page.
+// Usage: start the app (npm run dev), then: BASE_URL=http://localhost:5173/city npm run test:e2e
 // Uses Playwright's Chromium; set CHROMIUM_PATH to use another Chrome build.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
-const BASE = process.env.BASE_URL || 'http://localhost:5173/';
+const BASE = process.env.BASE_URL || 'http://localhost:5173/city';
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
