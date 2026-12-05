@@ -166,10 +166,9 @@ export function register(input) {
 // so Claude is only used a few calls at a time; beyond that, and whenever the model is unavailable,
 // the word-matching planner answers instantly. Previews are not saved: claiming one is.
 // at most 3 at a time and 40 in any ten minutes, however many people ask
-const islandModel = rateGate({ atOnce: 3, perWindow: 40, windowMs: 10 * 60_000 });
-// After Claude fails (down, timing out), skip it for a minute instead of making every preview wait on it.
-const ISLAND_AI_COOLDOWN_MS = 60_000;
-let islandModelDownUntil = 0;
+// and after a call gives nothing usable (Claude down, timing out, declining), Claude is skipped for a minute
+// instead of making every preview wait on it.
+const islandModel = rateGate({ atOnce: 3, perWindow: 40, windowMs: 10 * 60_000, cooldownMs: 60_000 });
 const islandCache = new Map();
 function islandAnswers(input) {
   const answers = {
@@ -191,16 +190,17 @@ export async function previewIsland(input) {
   const key = JSON.stringify([answers, reroll]);
   if (islandCache.has(key)) return islandCache.get(key);
   let island = null;
-  if (Date.now() >= islandModelDownUntil && islandModel.take()) {
+  if (islandModel.take()) {
     try {
       const made = await inventIsland(answers, reroll);
       island = cleanIsland(made && { ...made, seed: hashSeed(`${answers.name}|${answers.world}|${reroll}`) });
     } catch (e) {
       console.error('Island invention failed, using the planner:', e.message);
-      islandModelDownUntil = Date.now() + ISLAND_AI_COOLDOWN_MS;
     } finally {
       islandModel.done();
     }
+    // inventIsland returns null when the API errors or times out, so a missing island is the failure signal
+    if (!island) islandModel.failed();
   }
   // Only Claude's islands are kept: a planner stand-in (model busy, over its limit or down) is cheap to
   // make again, and the next ask may get Claude's version.
@@ -256,7 +256,7 @@ export function setLook(me, input) {
 // Every 20 seconds avatars may walk to another world; the ones that meet get a short story.
 async function run() {
   for (;;) {
-    await sleep(TICK_MS);
+    await sleep(TICK_MS, undefined, { ref: false }); // the server keeps the process up; tests can exit
     try {
       await Promise.all(
         tick(state).map(async ([a, b, host]) => {

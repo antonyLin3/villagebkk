@@ -19,3 +19,12 @@ test('at most atOnce run together, and finishing one frees a place', () => {
   gate.done();
   assert.equal(gate.take(4), true);
 });
+
+test('after a failure nothing starts until the cooldown is over', () => {
+  const gate = rateGate({ atOnce: 3, perWindow: 40, windowMs: W, cooldownMs: 60_000 });
+  assert.equal(gate.take(0), true);
+  gate.done();
+  gate.failed(100);
+  assert.equal(gate.take(60_099), false);
+  assert.equal(gate.take(60_100), true);
+});
