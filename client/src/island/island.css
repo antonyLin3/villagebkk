@@ -1,0 +1,12 @@
+.island-claim { display: grid; gap: 14px; }
+@media (min-width: 900px) { .island-claim { grid-template-columns: 1.6fr 1fr; align-items: start; } }
+.island-stage { width: 100%; height: min(70vh, 560px); border-radius: 16px; overflow: hidden; background: var(--card); cursor: pointer; }
+.island-none { display: grid; place-items: center; padding: 20px; text-align: center; color: var(--dim); }
+.island-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.island-biome { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--glow); }
+.island-name { font-size: 1.4rem; letter-spacing: 0; text-transform: none; color: var(--text); margin: 4px 0 6px; }
+.island-landmarks { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.island-landmarks li { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: .85rem; }
+.island-owned { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: #ffb84d22; border: 1px solid var(--glow); }
+.island-examples { margin: 8px 0 4px; }
+.island-examples .plain { width: auto; margin: 0; padding: 8px 12px; font-size: .85rem; }
