@@ -7,7 +7,7 @@ import './app.css';
 // Loaded only on its own page: the city is large, and its stylesheet takes over the whole screen.
 const CityView = lazy(() => import('./city/CityView.jsx'));
 
-function City() {
+function City({ avatars }) {
   const [health, setHealth] = useState('checking…');
   useEffect(() => {
     fetch('/health')
@@ -17,7 +17,7 @@ function City() {
   }, []);
   return (
     <Suspense>
-      <CityView status={health} />
+      <CityView status={health} avatars={avatars} />
     </Suspense>
   );
 }
@@ -467,7 +467,7 @@ export default function App() {
 
   // ponytail: five pages told apart by the address, with plain links between them. Add a router if this grows.
   const page = location.pathname;
-  if (page === '/world') return <City />;
+  if (page === '/world') return <City avatars={village?.worlds.flatMap((w) => w.here)} />;
   if (!['/register', '/login', '/me'].includes(page)) return <Menu me={village?.me} />;
   if (!village) return null;
   // The login form always shows, so someone with an avatar can switch to another one.

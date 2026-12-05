@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createCity } from './createCity.js';
 import './city.css';
 
-export default function CityView({ status }) {
+export default function CityView({ status, avatars }) {
   const mount = useRef(null);
   const city = useRef(null);
   const [clock, setClock] = useState('08:00');
@@ -27,6 +27,7 @@ export default function CityView({ status }) {
 
   useEffect(() => { city.current?.setNight(night); }, [night]);
   useEffect(() => { city.current?.setTour(tour); }, [tour]);
+  useEffect(() => { city.current?.setAvatars(avatars ?? []); }, [avatars]);
 
   return (
     <div className="city">

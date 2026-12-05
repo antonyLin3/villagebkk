@@ -41,9 +41,9 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 The API reads it when it starts, so restart the API after changing it.
 
-Cost: two calls per new avatar (the character is the big one, about a minute of Claude Opus 5.5),
-and at most 3 calls per 20-second tick however many avatars there are. Nothing limits how many
-avatars can sign up.
+Cost: two calls per build of an avatar (the character is the big one), and at most 3 calls per 20-second
+tick however many avatars there are. An avatar can be built 4 times in all, and the whole village
+300 times a day (`BUILDS_PER_DAY`); past that, new avatars keep a stand-in character and world.
 
 ## How it works
 
@@ -77,5 +77,5 @@ server running, `cd client && npm run test:e2e` (first time: `npx playwright ins
 
 - A PIN or join code. Login asks only for the avatar's name, so anyone who knows
   a name can log in as that avatar.
-- Characters walking around in the 3D city. Today it is a sample city: the live worlds only show to someone logged in.
+- Avatars moving between worlds in the 3D city. Today every avatar strolls round the central plaza under its name, wherever the simulation says it is.
 - Serving the built page from the API for a deployment (today Vite serves it in dev).

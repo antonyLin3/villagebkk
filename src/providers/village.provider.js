@@ -98,10 +98,21 @@ export function views(ids) {
 
 // Asks Claude for the avatar's voxel character and its world, from what its owner typed at sign-up.
 // Nobody waits on this: every open phone sees the result arrive, and until then the avatar keeps what it has.
+// Each build is two model calls, so they are rationed: a few per avatar, and a ceiling per day for the whole village.
+// ponytail: sign-up itself is open to anyone with the link. Add a join code if the day's ceiling is not enough.
+const BUILDS_PER_AVATAR = 4;
+const BUILDS_PER_DAY = Number(process.env.BUILDS_PER_DAY ?? 300);
 const building = new Set();
+const today = { day: '', builds: 0 };
 export function build(avatar) {
   if (!avatar.appearance) throw fail(400, 'This avatar has no description to build from.');
   if (building.has(avatar.id)) return;
+  const day = new Date().toDateString();
+  if (today.day !== day) Object.assign(today, { day, builds: 0 });
+  if ((avatar.builds ?? 0) >= BUILDS_PER_AVATAR) throw fail(429, 'This avatar has been rebuilt as many times as it can be.');
+  if (today.builds >= BUILDS_PER_DAY) throw fail(429, 'The village has built all the characters it can today.');
+  avatar.builds = (avatar.builds ?? 0) + 1;
+  today.builds++;
   building.add(avatar.id);
   const { look, world } = avatar;
   changed();
@@ -138,7 +149,11 @@ export function register(input) {
   avatar.tokenHash = hash(token);
   state.avatars[avatar.id] = avatar;
   save();
-  build(avatar);
+  try {
+    build(avatar);
+  } catch {
+    changed(); // over the day's ceiling: the avatar keeps its stand-in character and world
+  }
   return token;
 }
 

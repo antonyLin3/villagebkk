@@ -4,11 +4,14 @@ import { createAvatar, createLogin, createLogout, postRebuild, getStream, putLoo
 const router = Router();
 // Only this site's own pages may change anything. Browsers say where a request comes from; a page on
 // another site (or another port of this computer) is turned away, so it cannot log someone out or spend model calls.
-router.use((req, res, next) =>
-  req.method === 'GET' || ['same-origin', undefined].includes(req.get('sec-fetch-site'))
-    ? next()
-    : res.status(403).json({ error: 'That request did not come from the village page.' }),
-);
+// An older browser that does not say is judged by its Origin; only a client that sends neither (not a browser,
+// so it carries nobody's cookie) is let through.
+router.use((req, res, next) => {
+  const site = req.get('sec-fetch-site');
+  const origin = req.get('origin');
+  const ours = site ? site === 'same-origin' : !origin || origin.split('//')[1] === req.get('host');
+  return req.method === 'GET' || ours ? next() : res.status(403).json({ error: 'That request did not come from the village page.' });
+});
 router.get('/stream', getStream);
 router.post('/avatars', createAvatar);
 router.post('/login', createLogin);
