@@ -6,6 +6,7 @@ import './app.css';
 
 // Loaded only on its own page: the city is large, and its stylesheet takes over the whole screen.
 const CityView = lazy(() => import('./city/CityView.jsx'));
+const IslandPage = lazy(() => import('./island/IslandPage.jsx'));
 
 function City() {
   const [health, setHealth] = useState('checking…');
@@ -438,6 +439,7 @@ export default function App() {
   // ponytail: four pages told apart by the address, with plain links between them. Add a router if this grows.
   const page = location.pathname;
   if (page === '/world') return <City />;
+  if (page === '/island') return village === undefined ? null : <Suspense><IslandPage village={village} /></Suspense>;
   if (page !== '/register' && page !== '/login') return <Menu />;
   if (!village) return null;
   if (village.me) return <Village village={village} />;

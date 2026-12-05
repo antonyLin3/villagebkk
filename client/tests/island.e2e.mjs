@@ -1,0 +1,86 @@
+// Browser test for the personal island: generate from answers, claim, walk.
+// Usage: start the API with `npm run demo` and the page with `npm run dev`, then:
+//   BASE_URL=http://localhost:5173 node tests/island.e2e.mjs   (SHOTS=dir saves screenshots)
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+
+const BASE = (process.env.BASE_URL || 'http://localhost:5173').replace(/\/$/, '');
+const SHOTS = process.env.SHOTS;
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
+let failures = 0;
+async function test(name, fn) {
+  try { await fn(); console.log(`ok   ${name}`); }
+  catch (e) { failures++; console.log(`FAIL ${name}\n     ${e.message}`); }
+}
+const shot = (page, name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
+const ready = (page) => page.waitForFunction(() => window.__island?.state.visible, null, { timeout: 60000 });
+
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+const errors = [];
+ctx.on('page', (p) => {
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/401|Unauthorized/.test(m.text())) errors.push(m.text()); });
+});
+
+for (const [example, biome] of [['Nok', 'Forest'], ['Kenji', 'Lava'], ['Ploy', 'Pixel']]) {
+  await test(`${example}'s answers make a ${biome} island in 3D`, async () => {
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/island`);
+    await page.getByRole('button', { name: new RegExp(`^${example}:`) }).click();
+    await page.getByRole('button', { name: 'Generate my island' }).click();
+    await page.getByText(new RegExp(`${biome} island`, 'i')).first().waitFor();
+    await ready(page);
+    assert.equal(await page.locator('.island-stage canvas').count(), 1);
+    await page.waitForTimeout(1500);
+    await shot(page, `preview-${biome.toLowerCase()}`);
+    await page.close();
+  });
+}
+
+await test('claiming without an avatar asks to log in', async () => {
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/island`);
+  await page.getByRole('button', { name: /^Kenji:/ }).click();
+  await page.getByRole('button', { name: 'Generate my island' }).click();
+  await page.getByRole('button', { name: 'Claim island' }).click();
+  await page.getByText('Log in with your avatar first').waitFor();
+  await page.close();
+});
+
+await test('a logged-in avatar claims an island, owns it after a reload, and walks where the ground is tapped', async () => {
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/login`);
+  await page.getByLabel('Avatar name').fill('Mali');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.waitForURL(/./);
+  await page.goto(`${BASE}/island`);
+  await page.getByRole('button', { name: 'Make a new island' }).click(); // demo avatars start with an island
+  await page.getByRole('button', { name: /^Ploy:/ }).click();
+  await page.getByRole('button', { name: 'Generate my island' }).click();
+  await page.getByRole('button', { name: 'Claim island' }).click();
+  await page.getByText(/You own Mali's Pixel Island/).waitFor();
+  await ready(page);
+  await page.waitForFunction(() => window.__island.state.flag && window.__island.state.mode === 'follow');
+
+  await page.reload();
+  await page.getByRole('heading', { name: "Mali's island" }).waitFor();
+  await page.getByText("Mali's Pixel Island").first().waitFor();
+  await ready(page);
+  await page.waitForTimeout(2500);
+  const before = await page.evaluate(() => window.__island.state.position);
+  const box = await page.locator('.island-stage canvas').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.82); // the ground in front of the character
+  await page.waitForTimeout(2500);
+  const after = await page.evaluate(() => window.__island.state.position);
+  assert.ok(Math.hypot(after[0] - before[0], after[1] - before[1]) > 0.5, `character did not move: ${before} -> ${after}`);
+  await shot(page, 'claimed-walking');
+  await page.close();
+});
+
+await test('no page errors', async () => assert.deepEqual(errors, []));
+await browser.close();
+if (failures) { console.log(`\n${failures} test(s) failed`); process.exit(1); }
+console.log('\nall tests passed');
