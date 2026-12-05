@@ -300,7 +300,8 @@ const byName = n => avatars.find(a => a.name === n);
 
 // ================= the village grows around the hero =================
 // Only the hero exists at first. What the hero adds, and the friends they make, attract people with similar interests.
-const open = new Set(['square', HERO]);
+// Everyone who registered lives in the village (the server's rule), so every world is open from the start.
+const open = new Set(['square', ...PEOPLE.map(p => p.name)]);
 const isOpen = w => open.has(w);
 const shared = (p, q) => p.likes.filter(l => q.likes.includes(l));
 const pull = {}; // candidate -> { score, reason }
@@ -309,10 +310,7 @@ function setWorldVisible(name, v) {
   for (const o of [WORLDS[name].group, WORLDS[name].shopGroup, WORLDS[name].bridge]) if (o) o.visible = v;
   const av = byName(name); if (av) av.group.visible = v;
 }
-for (const p of PEOPLE) if (p.name !== HERO) {
-  setWorldVisible(p.name, false);
-  pull[p.name] = { score: 0, reason: null, best: 0 };
-}
+
 function attract(name, amount, reason) {
   const c = pull[name]; if (!c || isOpen(name)) return;
   c.score += amount; if (reason && amount > c.best) { c.reason = reason; c.best = amount; }
@@ -330,6 +328,7 @@ function friendshipAttracts(a, b, label) {
 }
 let lastArrival = 0;
 function checkArrivals(now) {
+  if (true) { nextText.textContent = `🏘️ ${PEOPLE.length} people live here`; nextBar.style.width = '100%'; return; }
   const cands = Object.entries(pull).filter(([n]) => !isOpen(n));
   if (!cands.length) { nextText.textContent = '🏘️ Everyone has moved in!'; nextBar.style.width = '100%'; return; }
   // a slow trickle so the village never stalls: people who share anything with a resident get curious
@@ -462,8 +461,18 @@ function placesFor(a, now) {
   out.push({ home: true, w: 0.6 + (1 - a.extravert) * 2.5 });
   return out;
 }
+// The server moves avatars between worlds every 20 seconds (friends' worlds and home pull harder);
+// this holds where each one is now. Here they walk there, then pick what to do from their own hobbies.
+const assigned = {};
 function decide(a, now) {
-  const options = placesFor(a, now);
+  const want = assigned[a.name];
+  if (want && want !== a.world) {
+    a.path = route(a.world, want); a.targetWorld = want; a.after = null; a.state = 'walk';
+    a.emoteEl.textContent = '🚶';
+    a.goal = want === a.name ? '🏠 heading home' : `🚶 visiting ${want}'s world`;
+    return;
+  }
+  const options = placesFor(a, now).filter(o => !want || o.home || (o.item ? o.item.world === want : o.shop === want));
   let roll = Math.random() * options.reduce((s, o) => s + o.w, 0), choice = options.at(-1);
   for (const o of options) { roll -= o.w; if (roll <= 0) { choice = o; break; } }
   if (choice.item) {
@@ -478,9 +487,10 @@ function decide(a, now) {
     a.targetWorld = k; a.after = { shop: k }; a.state = 'walk'; a.emoteEl.textContent = '🛍️';
     a.goal = `🛍️ visiting ${WORLDS[k].shopName || k + "'s shop"}: they both like ${shared(a, PEOPLE.find(q => q.name === k)).map(t => ITEMS[t].label).join(', ')}`;
   } else {
-    a.path = route(a.world, a.name); a.targetWorld = a.name; a.after = null; a.state = 'walk';
-    a.emoteEl.textContent = a.world === a.name ? a.emoji : '🏠';
-    a.goal = a.world === a.name ? `${a.emoji} pottering around at home` : '🏠 heading home';
+    const stay = want || a.name; // 'home' means wandering wherever the server has them right now
+    a.path = route(a.world, stay); a.targetWorld = stay; a.after = null; a.state = 'walk';
+    a.emoteEl.textContent = stay === a.name ? (a.world === a.name ? a.emoji : '🏠') : '👀';
+    a.goal = stay === a.name ? (a.world === a.name ? `${a.emoji} pottering around at home` : '🏠 heading home') : `👀 looking around ${stay}'s world`;
   }
 }
 // When someone visits a world, its owner comes over to say hi if they're home and free.
@@ -707,7 +717,7 @@ on(renderer.domElement, 'pointerup', e => {
 
 // ================= main loop =================
 const clock = new THREE.Clock();
-loadWorldItems(HERO);
+for (const p of PEOPLE) loadWorldItems(p.name);
 itemsIn(HERO).forEach(itemAttracts);
 // people who share the hero's hobbies are a little curious from the start
 for (const p of PEOPLE) if (pull[p.name]) { const both = shared(p, PEOPLE.find(q => q.name === HERO)); if (both.length) attract(p.name, 0.6 * both.length, `${HERO}'s love of ${ITEMS[both[0]].label}s`); }
@@ -715,8 +725,8 @@ for (const p of PEOPLE) if (pull[p.name]) { const both = shared(p, PEOPLE.find(q
 addItem('bench', 'square', 2.4, 2.2); addItem('bench', 'square', -2.4, -2.2);
 const nextText = $('#nextText'), nextBar = $('#nextBar');
 let dtLast = 0;
-feed(PEOPLE.find(p => p.name === HERO).color, `<b>${HERO}</b> arrives on an empty island in the sky.`, 'Add things to your world 🛠. They attract people who love the same stuff.');
-focusOn(center(HERO).multiplyScalar(0.55), innerWidth < 600 ? 1.0 : 1.7);
+feed(PEOPLE.find(p => p.name === HERO).color, `<b>${HERO}</b> arrives on an empty island in the sky.`, 'Everyone who registered lives here. Add things to your world 🛠: people who love the same stuff come to use them.');
+focusOn(V(0, 0), innerWidth < 600 ? 0.5 : 0.9); // the whole village: everyone lives here from the start
 
 const clockEl = $('#clock');
 let simTime = 8 * 60;
@@ -814,6 +824,19 @@ tick();
 on(window, 'resize', () => { renderer.setSize(innerWidth, innerHeight); labelRenderer.setSize(innerWidth, innerHeight); fitCamera(); povCam.aspect = innerWidth / innerHeight; povCam.updateProjectionMatrix(); });
 
 return {
+  // Where each avatar is, from the server: { name: world owner's name }.
+  setPlaces(places) {
+    const now = clock.elapsedTime;
+    for (const [name, world] of Object.entries(places)) {
+      if (!WORLDS[world] || assigned[name] === world) continue;
+      const first = !(name in assigned);
+      assigned[name] = world;
+      const a = byName(name);
+      if (!a) continue;
+      if (first) { a.group.position.copy(center(world)).add(V(rand(-2, 2), rand(-2, 2))); a.world = world; a.path = []; a.state = 'idle'; a.idleUntil = now + rand(0.5, 2); continue; }
+      if (['idle', 'solo', 'walk'].includes(a.state)) { a.state = 'idle'; a.idleUntil = now; a.path = []; }
+    }
+  },
   dispose() {
     cancelAnimationFrame(raf);
     cleanups.forEach(fn => fn());

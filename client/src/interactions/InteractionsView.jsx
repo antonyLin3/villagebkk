@@ -86,7 +86,13 @@ export default function InteractionsView() {
       return undefined;
     }
     window.__interactions = module;
-    return () => { module.dispose(); delete window.__interactions; };
+    // Who is in which world comes from the village server, which moves everyone every 20 seconds.
+    const places = (v) => Object.fromEntries(v.worlds.flatMap((w) => (w.here ?? []).map((o) => [o.name, w.owner])));
+    module.setPlaces(places(village));
+    const poll = setInterval(() => {
+      fetch('/api/village').then((res) => (res.ok ? res.json() : null)).then((v) => v && module.setPlaces(places(v))).catch(() => {});
+    }, 5000);
+    return () => { clearInterval(poll); module.dispose(); delete window.__interactions; };
     // Built once from the first snapshot; the module runs its own simulation from there.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
