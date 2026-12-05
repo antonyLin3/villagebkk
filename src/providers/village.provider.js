@@ -28,9 +28,10 @@ export const onChange = (fn) => listeners.add(fn);
 const changed = () => listeners.forEach((fn) => fn());
 
 // Participant text ends up inside model prompts and other people's screens:
-// bound its length and drop angle brackets so it cannot close our prompt tags.
+// bound its length, and drop angle brackets and double quotes so it cannot close our prompt tags
+// or break out of their name="..." attributes.
 const text = (v, max) => {
-  const s = typeof v === 'string' ? v.replace(/[<>]/g, '').trim() : '';
+  const s = typeof v === 'string' ? v.replace(/[<>"]/g, '').trim() : '';
   return s && s.length <= max ? s : null;
 };
 
