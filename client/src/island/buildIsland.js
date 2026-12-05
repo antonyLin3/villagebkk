@@ -342,6 +342,7 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
 
   // Gentle bumps, flat near the edge; pixel islands go up in half-block steps.
   const heightAt = (x, z) => {
+    if (B.voxel) { x = Math.round(x); z = Math.round(z) } // stand on the block you are over
     const d = Math.min(1, Math.hypot(x, z) / R)
     const h = (0.45 * Math.sin(x * 0.42 + s1) * Math.cos(z * 0.38 + s2) + 0.25 * Math.sin((x + z) * 0.3 + s3)) * (1 - d * d)
     return B.voxel ? Math.round(h * 2) / 2 : h
@@ -350,7 +351,7 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap
   container.appendChild(renderer.domElement)
   renderer.domElement.style.touchAction = 'none'
   renderer.domElement.style.display = 'block'
@@ -552,7 +553,7 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
   }
 
   /* ---------- moving around ---------- */
-  let target = null, idle = 1.5, userUntil = 0, walking = false
+  let target = null, idle = 1.5, userUntil = 0, walking = false, wander = true
   const clampToIsland = (x, z) => {
     const d = Math.hypot(x, z), max = R - 1.6
     return d > max ? [(x / d) * max, (z / d) * max] : [x, z]
@@ -572,10 +573,14 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
   const el = renderer.domElement
   let down = null, pinch = null
+  const fingers = new Set()
   el.addEventListener('pointerdown', (e) => {
     el.setPointerCapture(e.pointerId)
+    fingers.add(e.pointerId)
+    if (fingers.size > 1) { if (down) down.moved = true; return } // a pinch, never a tap
     down = { x: e.clientX, y: e.clientY, yaw, moved: false, id: e.pointerId }
   })
+  el.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); down = null })
   el.addEventListener('pointermove', (e) => {
     if (!down || pinch) return
     const dx = e.clientX - down.x
@@ -583,7 +588,9 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
     yaw = down.yaw - dx * 0.008
   })
   el.addEventListener('pointerup', (e) => {
-    if (down && !down.moved) {
+    fingers.delete(e.pointerId)
+    if (fingers.size) return // wait until every finger is up
+    if (down && !down.moved && e.pointerId === down.id) {
       const rect = el.getBoundingClientRect()
       ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1)
       ray.setFromCamera(ndc, camera)
@@ -654,7 +661,7 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
           diff = Math.atan2(Math.sin(diff), Math.cos(diff))
           me.rotation.y += diff * Math.min(1, dt * 10)
         }
-      } else if ((idle -= dt) <= 0 && t > userUntil) nextStop()
+      } else if ((idle -= dt) <= 0 && t > userUntil && wander) nextStop()
       walking = !!target
       const ground = heightAt(me.position.x, me.position.z) + island.position.y
       me.position.y = ground + (walking && !still ? Math.abs(Math.sin(t * 9)) * 0.08 : 0)
@@ -675,7 +682,7 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
 
     // Camera.
     if (mode === 'overview') {
-      if (!down) yaw += dt * 0.12
+      if (!down && !still) yaw += dt * 0.12 // no auto-orbit for people who asked for less motion
       const od = 31 / Math.min(1, camera.aspect) // step back on narrow (phone) screens so the whole island fits
       camera.position.set(Math.sin(yaw) * od, od * 0.58, Math.cos(yaw) * od)
       camTarget.set(0, 0, 0)
@@ -698,8 +705,9 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
       }
     },
     walkTo: (x, z) => walkTo(x, z, true),
+    setWander(on) { wander = on },
     get state() {
-      return { mode, walking, position: [me.position.x, me.position.z], visible: me.visible, flag: !!flag, landmarks: visits.map((v) => v.name) }
+      return { mode, walking, target: target && [target.x, target.y], position: [me.position.x, me.position.z], visible: me.visible, flag: !!flag, landmarks: visits.map((v) => v.name) }
     },
     dispose() {
       renderer.setAnimationLoop(null)

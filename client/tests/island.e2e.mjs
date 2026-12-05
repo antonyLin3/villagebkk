@@ -1,5 +1,8 @@
 // Browser test for the personal island: generate from answers, claim, walk.
-// Usage: start the API with `npm run demo` and the page with `npm run dev`, then:
+// Usage: start the API on a fresh village with no Claude key, so the islands are the predictable planner ones
+// and your own demo village is left alone:
+//   DATA_DIR=$(mktemp -d) ANTHROPIC_API_KEY= npm run demo      (in the repo root)
+//   npm run dev                                                 (in client/)
 //   BASE_URL=http://localhost:5173 node tests/island.e2e.mjs   (SHOTS=dir saves screenshots)
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
@@ -55,7 +58,7 @@ await test('a logged-in avatar claims an island, owns it after a reload, and wal
   await page.goto(`${BASE}/login`);
   await page.getByLabel('Avatar name').fill('Mali');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.waitForURL(/./);
+  await page.getByRole('heading', { name: 'Mali', exact: true }).waitFor(); // the village shows once the cookie is set
   await page.goto(`${BASE}/island`);
   await page.getByRole('button', { name: 'Make a new island' }).click(); // demo avatars start with an island
   await page.getByRole('button', { name: /^Ploy:/ }).click();
@@ -69,14 +72,34 @@ await test('a logged-in avatar claims an island, owns it after a reload, and wal
   await page.getByRole('heading', { name: "Mali's island" }).waitFor();
   await page.getByText("Mali's Pixel Island").first().waitFor();
   await ready(page);
-  await page.waitForTimeout(2500);
+  // Stop the character wandering on its own, so any movement below comes from the tap.
+  await page.evaluate(() => window.__island.setWander(false));
+  await page.waitForFunction(() => !window.__island.state.walking, null, { timeout: 30000 });
+  await page.waitForTimeout(1500); // let the camera settle behind the character
   const before = await page.evaluate(() => window.__island.state.position);
   const box = await page.locator('.island-stage canvas').boundingBox();
   await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.82); // the ground in front of the character
+  const target = await page.evaluate(() => window.__island.state.target);
+  assert.ok(target, 'tapping the ground should set a walking target');
   await page.waitForTimeout(2500);
   const after = await page.evaluate(() => window.__island.state.position);
   assert.ok(Math.hypot(after[0] - before[0], after[1] - before[1]) > 0.5, `character did not move: ${before} -> ${after}`);
+  const closer = Math.hypot(after[0] - target[0], after[1] - target[1]) < Math.hypot(before[0] - target[0], before[1] - target[1]);
+  assert.ok(closer, 'the character should walk towards where the ground was tapped');
   await shot(page, 'claimed-walking');
+
+  // A live update (here: saving the same look again) must not rebuild the island under the walking character.
+  const kept = await page.evaluate(async () => {
+    const island = window.__island;
+    const view = await new Promise((resolve) => {
+      const es = new EventSource('/api/stream');
+      es.onmessage = (e) => { es.close(); resolve(JSON.parse(e.data)); };
+    });
+    await fetch('/api/look', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(view.me.look) });
+    await new Promise((r) => setTimeout(r, 1500));
+    return window.__island === island;
+  });
+  assert.ok(kept, 'a live update rebuilt the island');
   await page.close();
 });
 
