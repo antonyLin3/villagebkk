@@ -69,3 +69,42 @@ export function tellMeeting(a, b, host, timesMetBefore) {
       `Tell what happens between them in two or three short sentences, in the present tense. Plain text only.`,
   )
 }
+
+// The conversation two avatars have when they meet: short spoken lines written from what each
+// participant typed in the register form, about one thing in the world they are standing in.
+export async function writeTalk(a, b, { host, thing, timesMet, memories }) {
+  const label = THINGS[thing]?.label
+  const text = await ask(
+    `${describe(a)}\n${describe(b)}\n<world name="${host.world.name}" owner="${host.name}">looks like: ${host.world.look}</world>\n\n` +
+      `${a.name} and ${b.name} meet in ${host.name}'s world` +
+      `${label ? `, next to the ${label} ${host.name} put there` : ''}. They have met ${timesMet} time(s) before` +
+      `${memories?.length ? `; earlier they ${memories.join('; ')}` : ''}.\n` +
+      `Write what they say to each other: 5 or 6 short spoken lines, alternating, starting with ${a.name}. ` +
+      `Each speaker sounds like their personality and brings up their own hobbies in their own words. ` +
+      `${timesMet ? 'They greet each other as people who already know each other. ' : 'They introduce themselves. '}` +
+      `${label ? `They talk about the ${label}, and one of them suggests using it together. ` : ''}` +
+      `Each line at most 14 words, like a speech bubble. Then give the activity in a few words in the past tense ("baked bread"), and a feed headline.`,
+    {
+      type: 'json_schema',
+      schema: {
+        type: 'object',
+        properties: {
+          lines: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { speaker: { type: 'string', enum: [a.name, b.name] }, line: { type: 'string' } },
+              required: ['speaker', 'line'],
+              additionalProperties: false,
+            },
+          },
+          did: { type: 'string' },
+          headline: { type: 'string' },
+        },
+        required: ['lines', 'did', 'headline'],
+        additionalProperties: false,
+      },
+    },
+  )
+  return text && JSON.parse(text)
+}

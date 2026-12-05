@@ -33,7 +33,8 @@ export function cleanThings(list) {
 export function likesFrom(hobbies = '') {
   const h = hobbies.toLowerCase()
   return Object.entries(THINGS)
-    .map(([type, { words }]) => [type, words.filter((w) => h.includes(w)).length])
+    // match at the start of a word, so "street" doesn't count as "tree" or "eat"
+    .map(([type, { words }]) => [type, words.filter((w) => new RegExp(`\\b${w}`).test(h)).length])
     .filter(([, n]) => n)
     .sort((a, b) => b[1] - a[1])
     .map(([type]) => type)

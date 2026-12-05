@@ -21,7 +21,9 @@ export function toPeople(village) {
     const look = w.ownerLook ?? {};
     const types = Object.keys(THINGS);
     const n = seeded(w.owner);
-    const likes = [...new Set([...likesFrom(w.hobbies), types[n % types.length], types[(n >> 4) % types.length], types[(n >> 8) % types.length]])].slice(0, 3);
+    // Likes come from the hobbies they registered; only someone whose hobbies match no thing gets one picked for them.
+    const fromHobbies = likesFrom(w.hobbies);
+    const likes = (fromHobbies.length ? fromHobbies : [types[n % types.length]]).slice(0, 3);
     const extravert = w.energy ?? 0.5;
     const [emoji, prop] = EMOJI[likes[0]];
     const outfit = look.outfitColour ?? '#3a86ff';
@@ -72,6 +74,10 @@ export default function InteractionsView() {
           const res = await fetch('/api/things', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ things }) });
           setNote(res.ok ? '' : 'Could not save your world. Try again.');
         },
+        // What two avatars say comes from the server, written from their register-form answers.
+        writeTalk: (meeting) =>
+          fetch('/api/talk', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(meeting) })
+            .then((res) => (res.ok ? res.json() : null)),
       });
     } catch (err) {
       console.warn('Interactions unavailable:', err);

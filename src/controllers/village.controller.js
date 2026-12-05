@@ -1,4 +1,4 @@
-import { findByToken, login, onChange, register, setLook, setThings, setWorld, views } from '../providers/village.provider.js';
+import { findByToken, login, onChange, register, setLook, setThings, setWorld, talk, views } from '../providers/village.provider.js';
 
 // Controller: HTTP in, HTTP out. No logic here.
 // express.json() only parses JSON bodies, so a cross-site form post arrives empty and fails validation.
@@ -58,3 +58,8 @@ const mine = (change) => (req, res) => {
 export const putWorld = mine(setWorld);
 export const putLook = mine(setLook);
 export const putThings = mine(setThings);
+
+// The lines two avatars say when they meet in the interaction module.
+export async function createTalk(req, res) {
+  res.json(await talk(req.body));
+}

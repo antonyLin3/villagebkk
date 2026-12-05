@@ -3,10 +3,10 @@ import { randomBytes, createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Avatar } from '../models/avatar.model.js';
 import { tick, bondKey } from './sim.provider.js';
-import { tellMeeting, SHAPES } from './llm.provider.js';
+import { tellMeeting, writeTalk, SHAPES } from './llm.provider.js';
 // The page builds its pickers from the same lists, so the two cannot drift apart.
 import { cleanLook, randomLook, colour } from '../../client/src/look.js';
-import { cleanThings, energyFrom } from '../../client/src/things.js';
+import { cleanThings, energyFrom, THINGS } from '../../client/src/things.js';
 
 const TICK_MS = 20_000;
 
@@ -183,11 +183,16 @@ async function run() {
 // `npm run demo` fills an empty village with a few neighbours, so one person can watch it live.
 if (process.argv.includes('--demo') && !Object.keys(state.avatars).length) {
   for (const [name, personality, hobbies] of [
+    // Mock characters until real people register: each personality and set of hobbies is distinct,
+    // with overlaps, so the interaction module has reasons for people to visit and talk.
     ['Mali', 'curious and talkative, always asking questions', 'street food, photography'],
-    ['Tom', 'quiet, dry sense of humour', 'chess, old synthesizers'],
-    ['Nok', 'energetic organiser who loves a plan', 'running, board games'],
+    ['Tom', 'quiet, dry sense of humour', 'chess, old synthesizers, reading'],
+    ['Nok', 'energetic organiser who loves a plan', 'running, board games, kites'],
     ['Aiko', 'dreamy and gentle', 'watercolours, gardening'],
-    ['Sam', 'practical tinkerer', 'bikes, coffee'],
+    ['Sam', 'practical tinkerer, calm and patient', 'bikes, coffee, noodles'],
+    ['Priya', 'bubbly and social, laughs at everything', 'baking, singing, street food'],
+    ['Leo', 'shy stargazer who opens up at night', 'astronomy, fishing, night photos'],
+    ['Fern', 'outgoing hiker who tells long stories', 'hiking, guitar, books'],
   ]) {
     const avatar = new Avatar({ name, nationality: 'Demo', personality, hobbies, look: randomLook() });
     avatar.world = plainWorld(avatar);
@@ -196,3 +201,50 @@ if (process.argv.includes('--demo') && !Object.keys(state.avatars).length) {
 }
 
 run();
+
+// What two avatars say when they meet in the interaction module. The lines are written from their
+// register-form answers; the answers themselves never leave the server, only the lines do.
+const talkSpend = []; // times of recent model calls, to cap spend whatever the crowd does
+const firstHobby = (a) => a.hobbies.split(',')[0].trim();
+function plainTalk(a, b, host, thing, timesMet) {
+  const label = THINGS[thing]?.label;
+  const loud = (x) => energyFrom(x.personality) > 0.5;
+  const one = (list) => list[randomBytes(1)[0] % list.length];
+  const hobbyOf = (x) => one(x.hobbies.split(',').map((h) => h.trim()).filter(Boolean));
+  const [ha, hb] = [hobbyOf(a), hobbyOf(b)];
+  const lines = timesMet
+    ? [[a, one([`${b.name}! Good to see you again.`, `Hey ${b.name}, you're back!`])],
+       [b, loud(b) ? `${a.name}! Still doing ${ha}?` : one([`Oh, hi ${a.name}.`, `Hey. Nice to see you.`])]]
+    : [[a, loud(a) ? `Hi! I'm ${a.name}. I'm big on ${ha}.` : `Hi… I'm ${a.name}.`],
+       [b, loud(b) ? `${b.name}! I'm all about ${hb}!` : `${b.name}. I mostly do ${hb}.`]];
+  if (label) {
+    lines.push([a, host.id === b.id ? `Is that your ${label}?` : host.id === a.id ? `This is my ${label}.` : `${host.name} has a ${label} here!`]);
+    lines.push([b, one([`Reminds me of ${hb}, somehow.`, `I'd never tried one before ${ha === hb ? 'today' : 'meeting you'}.`, `Perfect after a day of ${hb}.`])]);
+    lines.push([loud(a) ? a : b, `Want to try the ${label} together?`]);
+    lines.push([loud(a) ? b : a, one(["Yes! Let's go!", 'Okay, sure.', `Only if you tell me about ${loud(a) ? ha : hb}.`])]);
+  }
+  return {
+    lines: lines.map(([x, line]) => ({ speaker: x.name, line })),
+    did: null, // the module uses its own past tense for the thing
+    headline: `${a.name} & ${b.name}`,
+    by: 'template',
+  };
+}
+
+export async function talk(input) {
+  const a = byName(text(input?.a, 30)), b = byName(text(input?.b, 30));
+  if (!a || !b || a === b) throw fail(400, 'Name two different avatars.');
+  const host = byName(text(input?.host, 30)) ?? a;
+  const thing = THINGS[input?.thing] ? input.thing : null;
+  const timesMet = Math.max(0, Math.min(99, Number(input?.timesMet) || 0));
+  const memories = Array.isArray(input?.memories) ? input.memories.slice(-3).map((m) => text(m, 120)).filter(Boolean) : [];
+  const now = Date.now();
+  while (talkSpend.length && now - talkSpend[0] > 60_000) talkSpend.shift();
+  if (talkSpend.length < 20) {
+    talkSpend.push(now);
+    const out = await writeTalk(a, b, { host, thing, timesMet, memories });
+    const lines = out?.lines?.filter((l) => [a.name, b.name].includes(l.speaker) && l.line).slice(0, 8);
+    if (lines?.length >= 2) return { lines, did: text(out.did, 60) || 'spent time together', headline: text(out.headline, 80) || `${a.name} & ${b.name}`, by: 'claude' };
+  }
+  return plainTalk(a, b, host, thing, timesMet);
+}

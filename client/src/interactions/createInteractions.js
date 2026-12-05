@@ -8,7 +8,7 @@ import { BODY } from './body.js';
 // third-person follow camera. Built from the live village data; see InteractionsView.jsx.
 // people: [{ name, color, grass, hair, skin, extravert, hobby, emoji, prop, likes, starter, shop }]
 // options: { hero, canPick, savedThings: { [name]: [[type, x, z]] }, saveThings(list), status }
-export function createInteractions(app, PEOPLE, { hero, canPick, savedThings = {}, saveThings }) {
+export function createInteractions(app, PEOPLE, { hero, canPick, savedThings = {}, saveThings, writeTalk }) {
 app.innerHTML = BODY;
 const cleanups = [];
 const on = (target, ev, fn) => { target.addEventListener(ev, fn); cleanups.push(() => target.removeEventListener(ev, fn)); };
@@ -335,13 +335,13 @@ function checkArrivals(now) {
   // a slow trickle so the village never stalls: people who share anything with a resident get curious
   for (const [n, c] of cands) {
     const p = PEOPLE.find(q => q.name === n);
-    if ([...open].some(w => w !== 'square' && shared(p, PEOPLE.find(q => q.name === w)).length)) c.score += 0.01 * (dtLast || 0.016);
+    if ([...open].some(w => w !== 'square' && shared(p, PEOPLE.find(q => q.name === w)).length)) c.score += 0.06 * (dtLast || 0.016);
   }
   const [name, top] = cands.sort((x, y) => y[1].score - x[1].score)[0];
   const p = PEOPLE.find(q => q.name === name);
   nextText.textContent = `✨ Someone into ${p.hobby} is curious…`;
-  nextBar.style.width = `${Math.min(100, top.score / 2 * 100)}%`;
-  if (top.score >= 2 && now - lastArrival > 18 && now > 5) arriveNewcomer(name, now);
+  nextBar.style.width = `${Math.min(100, top.score * 100)}%`;
+  if ((top.score >= 1 || open.size === 2) && now - lastArrival > 8 && now > 4) arriveNewcomer(name, now);
 }
 function arriveNewcomer(name, now) {
   lastArrival = now; open.add(name);
@@ -439,25 +439,56 @@ function route(from, to) {
   path.push(spot);
   return path;
 }
-function decide(a, now) {
-  const here = itemsIn(a.world);
-  // sometimes use something in the current world alone
-  if (here.length && Math.random() < 0.3) {
-    const it = pick(here);
-    a.path = [pick(slotsFor(it))]; a.state = 'walk'; a.after = { solo: it }; a.targetWorld = a.world;
-    a.emoteEl.textContent = '🚶';
-    return;
+// Where an avatar goes next comes from who they are: their hobbies pull them to matching things and
+// to shops whose owners love the same stuff, and outgoing people visit while quiet ones stay home.
+function shopFront(w) {
+  const c = center(w), d = WORLDS[w].shop.clone().setY(0).sub(c);
+  return c.add(d.setLength(Math.max(0, d.length() - 2.2)));
+}
+function placesFor(a, now) {
+  const out = [];
+  for (const it of placed) {
+    if (!isOpen(it.world) || it.world === 'square' && it.type === 'bench') continue;
+    const love = a.likes.indexOf(it.type);
+    if (love < 0) continue;
+    const away = it.world !== a.name;
+    out.push({ item: it, why: love, w: (3 - love) * (away ? 0.6 + a.extravert * 1.4 : 0.5) + (it.isNewUntil > now ? 1.5 : 0) + curiosity[it.world] });
   }
-  // otherwise travel: homebodies stay home, extraverts and curious avatars go visiting
-  const weights = Object.keys(WORLDS).filter(isOpen).map(k => {
-    if (k === a.name) return [k, 1 + (1 - a.extravert) * 3];
-    if (k === 'square') return [k, 0.6];
-    return [k, 0.4 + a.extravert * 1.2 + curiosity[k] + (itemsIn(k).some(i => a.likes.includes(i.type)) ? 0.8 : 0)];
-  });
-  let roll = Math.random() * weights.reduce((s, [, w]) => s + w, 0), target = a.name;
-  for (const [k, w] of weights) { roll -= w; if (roll <= 0) { target = k; break; } }
-  a.path = route(a.world, target); a.targetWorld = target; a.after = null; a.state = 'walk';
-  a.emoteEl.textContent = target === a.world ? a.emoji : '🚶';
+  for (const k of Object.keys(WORLDS)) {
+    if (k === a.name || k === 'square' || !isOpen(k) || !WORLDS[k].shop) continue;
+    const n = shared(a, PEOPLE.find(q => q.name === k)).length;
+    if (n) out.push({ shop: k, w: n * (0.5 + a.extravert) });
+  }
+  out.push({ home: true, w: 0.6 + (1 - a.extravert) * 2.5 });
+  return out;
+}
+function decide(a, now) {
+  const options = placesFor(a, now);
+  let roll = Math.random() * options.reduce((s, o) => s + o.w, 0), choice = options.at(-1);
+  for (const o of options) { roll -= o.w; if (roll <= 0) { choice = o; break; } }
+  if (choice.item) {
+    const it = choice.item;
+    a.path = [...route(a.world, it.world).slice(0, -1), pick(slotsFor(it))];
+    a.targetWorld = it.world; a.after = { solo: it }; a.state = 'walk';
+    a.emoteEl.textContent = it.world === a.world ? ITEMS[it.type].emoji : '🚶';
+    a.goal = `${ITEMS[it.type].emoji} off to ${it.world === a.name ? 'their own' : it.world === 'square' ? 'the square\'s' : it.world + "'s"} ${ITEMS[it.type].label} (loves ${a.hobby})`;
+  } else if (choice.shop) {
+    const k = choice.shop;
+    a.path = [...route(a.world, k).slice(0, -1), shopFront(k)];
+    a.targetWorld = k; a.after = { shop: k }; a.state = 'walk'; a.emoteEl.textContent = '🛍️';
+    a.goal = `🛍️ visiting ${WORLDS[k].shopName || k + "'s shop"}: they both like ${shared(a, PEOPLE.find(q => q.name === k)).map(t => ITEMS[t].label).join(', ')}`;
+  } else {
+    a.path = route(a.world, a.name); a.targetWorld = a.name; a.after = null; a.state = 'walk';
+    a.emoteEl.textContent = a.world === a.name ? a.emoji : '🏠';
+    a.goal = a.world === a.name ? `${a.emoji} pottering around at home` : '🏠 heading home';
+  }
+}
+// When someone visits a world, its owner comes over to say hi if they're home and free.
+function callHost(visitor, world, spot) {
+  const host = byName(world);
+  if (!host || host === visitor || host.world !== world || !['idle', 'solo'].includes(host.state) || !host.group.visible) return;
+  host.path = [spot.clone().add(V(rand(-0.6, 0.6), rand(-0.6, 0.6)))]; host.targetWorld = world; host.after = null; host.state = 'walk';
+  host.emoteEl.textContent = '👋'; host.goal = `👋 going to greet ${visitor.name}`;
 }
 function arrive(a, now) {
   a.world = a.targetWorld;
@@ -465,9 +496,16 @@ function arrive(a, now) {
   const fresh = itemsIn(a.world).find(i => i.isNewUntil > now && !a.seen.has(i.id) && i.world !== a.name);
   itemsIn(a.world).forEach(i => a.seen.add(i.id));
   if (fresh) { a.emoteEl.textContent = '❗'; say(a, `Ooh, ${fresh.world} added a ${ITEMS[fresh.type].label}!`, now); }
-  if (a.after?.solo) {
+  if (a.after?.shop) {
+    const k = a.after.shop;
+    a.state = 'solo'; a.soloItem = null; a.soloUntil = now + 3; a.nextFloat = now + 99;
+    a.emoteEl.textContent = '🛍️'; face(a, WORLDS[k].shop);
+    say(a, pick([`So this is ${k}'s place!`, `Ooh, ${k}'s shop.`, `I had to see ${k}'s place.`]), now);
+    callHost(a, k, a.group.position);
+  } else if (a.after?.solo) {
     a.state = 'solo'; a.soloItem = a.after.solo; a.soloUntil = now + 3.5; a.nextFloat = now;
     a.emoteEl.textContent = ITEMS[a.soloItem.type].emoji; face(a, a.soloItem.pos);
+    if (a.soloItem.world !== a.name) callHost(a, a.soloItem.world, a.group.position);
   } else {
     a.state = 'idle'; a.idleUntil = now + rand(2, 5);
     if (!fresh) a.emoteEl.textContent = a.world === a.name ? a.emoji : pick(['👀', '✨', a.emoji]);
@@ -488,7 +526,18 @@ function chooseItem(a, b, world, now) {
 }
 function startConvo(a, b, item, now) {
   const r = relOf(a, b);
-  const convo = { a, b, r, item, lines: buildConversation(a, b, r, item), i: 0, next: now, phase: 'talk', world: item.world };
+  const convo = { a, b, r, item, lines: null, i: 0, next: now, phase: 'talk', world: item.world, waitUntil: now + 9 };
+  // The server writes the lines from both people's registration; templates cover a slow or missing answer.
+  const host = item.world === 'square' ? null : WORLDS[item.world].owner;
+  if (writeTalk) {
+    writeTalk({ a: a.name, b: b.name, host, thing: item.type, timesMet: r.met, memories: r.memories })
+      .then(out => {
+        if (convo.lines || !out?.lines?.length) return;
+        convo.lines = out.lines.map(l => [l.speaker === a.name ? a : b, l.line]);
+        convo.did = out.did; convo.headline = out.headline;
+      })
+      .catch(() => {});
+  } else convo.lines = buildConversation(a, b, r, item);
   for (const x of [a, b]) { x.state = 'talk'; x.convo = convo; x.path = []; x.emoteEl.textContent = '💬'; hush(x); }
   const dir = b.group.position.clone().sub(a.group.position); dir.y = 0;
   if (dir.lengthSq() < 0.01) dir.set(1, 0, 0);
@@ -500,6 +549,10 @@ function stepConvo(c, now) {
   const { a, b } = c;
   if (c.phase === 'talk') {
     if (now < c.next) return;
+    if (!c.lines) {
+      if (now < c.waitUntil) { a.emoteEl.textContent = b.emoteEl.textContent = now % 1 < 0.5 ? '💬' : '💭'; return; }
+      c.lines = buildConversation(a, b, c.r, c.item);
+    }
     hush(a); hush(b);
     if (c.i < c.lines.length) {
       const [who, text] = c.lines[c.i++];
@@ -528,13 +581,13 @@ function finishConvo(c, now) {
   const liked = (a.likes.includes(item.type) ? 0.7 : 0) + (b.likes.includes(item.type) ? 0.7 : 0);
   r.warmth += 1 + fit + liked; r.met++;
   const where = item.world === 'square' ? `the Village Square ${def.label}` : `${item.world}'s ${def.label}`;
-  r.memories.push(`${def.past} at ${where}`); if (r.memories.length > 3) r.memories.shift();
+  r.memories.push(`${c.did || def.past} at ${where}`); if (r.memories.length > 3) r.memories.shift();
   r.cooldownUntil = now + 25;
   if (item.isNewUntil > now) { item.isNewUntil = 0; if (item.tag) { item.group.remove(item.tag); item.tag = null; } }
   const after = stage(r.warmth);
   friendshipAttracts(a, b, after !== before ? after : null);
   if (after === 'friends' && before !== 'friends') feed(a.color, `🎉 <b>${a.name}</b> and <b>${b.name}</b> are friends now!`, `It happened while they ${def.past} at ${where}.`);
-  else feed(a.color, `${def.emoji} <b>${a.name}</b> & <b>${b.name}</b> ${def.past} at ${where}.`, `“${(c.lines[3] || c.lines[c.lines.length - 3])[1]}” · ${after}`);
+  else feed(a.color, `${def.emoji} <b>${a.name}</b> & <b>${b.name}</b> ${c.did || def.past} at ${where}.`, `“${(c.lines[3] || c.lines[Math.max(0, c.lines.length - 3)])[1]}” · ${after}`);
   for (const x of [a, b]) { x.state = 'idle'; x.convo = null; x.idleUntil = now + rand(1, 3); x.emoteEl.textContent = '😊'; hush(x); }
 }
 
@@ -612,8 +665,8 @@ function povStatus(a) {
   if (a.state === 'talk') doing = `chatting with ${other.name}`;
   else if (a.state === 'goto' || a.state === 'wait') doing = `going to ${ITEMS[c.item.type].verb} with ${other.name}`;
   else if (a.state === 'act') doing = `${ITEMS[c.item.type].verb.replace(/ together$/, '')} with ${other.name}`;
-  else if (a.state === 'solo') doing = ITEMS[a.soloItem.type].verb.replace(/ together$/, '');
-  else if (a.state === 'walk') doing = a.targetWorld === a.world ? 'strolling around' : `walking to ${a.targetWorld === 'square' ? 'the square' : a.targetWorld === a.name ? 'their own world' : a.targetWorld + "'s world"}`;
+  else if (a.state === 'solo') doing = a.soloItem ? ITEMS[a.soloItem.type].verb.replace(/ together$/, '') : `looking around ${a.world}'s shop`;
+  else if (a.state === 'walk') doing = a.goal || 'strolling around';
   else doing = 'looking around';
   return `${a.name}'s view <small>· ${doing} · at ${where}</small>`;
 }
@@ -657,7 +710,7 @@ const clock = new THREE.Clock();
 loadWorldItems(HERO);
 itemsIn(HERO).forEach(itemAttracts);
 // people who share the hero's hobbies are a little curious from the start
-for (const p of PEOPLE) if (pull[p.name]) attract(p.name, 0.6 * shared(p, PEOPLE.find(q => q.name === HERO)).length, `${HERO}'s love of ${PEOPLE.find(q => q.name === HERO).hobby}`);
+for (const p of PEOPLE) if (pull[p.name]) { const both = shared(p, PEOPLE.find(q => q.name === HERO)); if (both.length) attract(p.name, 0.6 * both.length, `${HERO}'s love of ${ITEMS[both[0]].label}s`); }
 // a bench in the square everyone can use
 addItem('bench', 'square', 2.4, 2.2); addItem('bench', 'square', -2.4, -2.2);
 const nextText = $('#nextText'), nextBar = $('#nextBar');
@@ -681,8 +734,8 @@ function tick() {
     if (a.state === 'idle' && now > a.idleUntil) decide(a, now);
     if (a.state === 'solo') {
       a.body.position.y = Math.abs(Math.sin(now * 7)) * 0.08;
-      if (now > a.nextFloat) { floatEmoji(a.soloItem.pos, ITEMS[a.soloItem.type].emoji); a.nextFloat = now + 1; }
-      if (now > a.soloUntil || !placed.includes(a.soloItem)) { a.state = 'idle'; a.idleUntil = now + rand(1, 3); a.emoteEl.textContent = a.emoji; }
+      if (a.soloItem && now > a.nextFloat) { floatEmoji(a.soloItem.pos, ITEMS[a.soloItem.type].emoji); a.nextFloat = now + 1; }
+      if (now > a.soloUntil || (a.soloItem && !placed.includes(a.soloItem))) { a.state = 'idle'; a.idleUntil = now + rand(1, 3); a.emoteEl.textContent = a.emoji; }
       continue;
     }
     if (a.state === 'walk' || a.state === 'goto') {
@@ -720,7 +773,8 @@ function tick() {
     const r = relOf(a, b); if (now < r.cooldownUntil) continue;
     r.cooldownUntil = now + 6;
     // the square is a crossroads: mostly waves there, real visits happen in people's worlds
-    const chance = (0.4 + (a.extravert + b.extravert) * 0.3 + Math.min(r.warmth, 6) * 0.03) * (w === 'square' ? 0.25 : 1);
+    const hosting = (w === a.name || w === b.name);
+    const chance = hosting ? 1 : (0.4 + (a.extravert + b.extravert) * 0.3 + Math.min(r.warmth, 6) * 0.03) * (w === 'square' ? 0.25 : 1);
     const item = chooseItem(a, b, w, now);
     if (item && Math.random() < chance) {
       const [first, second] = a.extravert >= b.extravert ? [a, b] : [b, a];
