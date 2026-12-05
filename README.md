@@ -1,0 +1,3 @@
+# villagebkk
+
+AI avatar village.
