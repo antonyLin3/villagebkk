@@ -335,7 +335,8 @@ function decor(biome, p, r, anim) {
 
 /* ---------- the island ---------- */
 // `look` is the owner's character; pass null for an island with only visitors on it (see setVisitors).
-export function mountIsland(container, recipe, look, { onTap } = {}) {
+// `embedded`: the island sits inside a scrolling page, so vertical swipes and the wheel scroll the page.
+export function mountIsland(container, recipe, look, { onTap, embedded = false } = {}) {
   const r = rng(recipe.seed)
   const B = BIOME[recipe.biome]
   const night = recipe.timeOfDay === 'night'
@@ -354,7 +355,7 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   container.appendChild(renderer.domElement)
-  renderer.domElement.style.touchAction = 'none'
+  renderer.domElement.style.touchAction = embedded ? 'pan-y' : 'none' // sideways drags still turn the island
   renderer.domElement.style.display = 'block'
 
   const scene = new THREE.Scene()
@@ -633,7 +634,11 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
     }
     down = null
   })
-  el.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.min(18, Math.max(5, dist + e.deltaY * 0.01)) }, { passive: false })
+  el.addEventListener('wheel', (e) => {
+    if (mode !== 'follow') return // the overview does not zoom: let the page scroll
+    e.preventDefault()
+    dist = Math.min(18, Math.max(5, dist + e.deltaY * 0.01))
+  }, { passive: false })
   el.addEventListener('touchmove', (e) => {
     if (e.touches.length !== 2) return
     const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY)

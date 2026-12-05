@@ -402,6 +402,7 @@ function Village({ village }) {
           <Suspense fallback={<div className="island-stage village-island" />}>
             <IslandView
               className="village-island"
+              embedded
               recipe={
                 // Worlds made before islands existed get one planned from what their world is like.
                 shown.island ??

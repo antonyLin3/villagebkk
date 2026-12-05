@@ -5,6 +5,7 @@ import { Avatar } from '../models/avatar.model.js';
 import { tick, bondKey } from './sim.provider.js';
 import { inventIsland, inventLook, inventWorld, tellMeeting, SHAPES } from './llm.provider.js';
 import { planIsland, cleanIsland, hashSeed } from '../../client/src/island/recipe.js';
+import { rateGate } from './rateGate.js';
 // The page builds its pickers from the same lists, so the two cannot drift apart.
 import { cleanBoxes, cleanLook, randomLook, colour } from '../../client/src/look.js';
 
@@ -164,18 +165,8 @@ export function register(input) {
 // Island recipes. Anyone can ask for a preview (the registration flow does it before the avatar exists),
 // so Claude is only used a few calls at a time; beyond that, and whenever the model is unavailable,
 // the word-matching planner answers instantly. Previews are not saved: claiming one is.
-const ISLAND_AI_AT_ONCE = 3;
-const ISLAND_AI_PER_WINDOW = 40; // and at most this many per window, however many people ask
-const ISLAND_AI_WINDOW_MS = 10 * 60_000;
-let islandCalls = 0;
-let windowStart = 0, windowCalls = 0;
-function mayAskModel() {
-  const now = Date.now();
-  if (now - windowStart > ISLAND_AI_WINDOW_MS) { windowStart = now; windowCalls = 0; }
-  if (islandCalls >= ISLAND_AI_AT_ONCE || windowCalls >= ISLAND_AI_PER_WINDOW) return false;
-  windowCalls++;
-  return true;
-}
+// at most 3 at a time and 40 in any ten minutes, however many people ask
+const islandModel = rateGate({ atOnce: 3, perWindow: 40, windowMs: 10 * 60_000 });
 const islandCache = new Map();
 function islandAnswers(input) {
   const answers = {
@@ -197,18 +188,19 @@ export async function previewIsland(input) {
   const key = JSON.stringify([answers, reroll]);
   if (islandCache.has(key)) return islandCache.get(key);
   let island = null;
-  if (mayAskModel()) {
-    islandCalls++;
+  if (islandModel.take()) {
     try {
       const made = await inventIsland(answers, reroll);
       island = cleanIsland(made && { ...made, seed: hashSeed(`${answers.name}|${answers.world}|${reroll}`) });
     } catch (e) {
       console.error('Island invention failed, using the planner:', e.message);
     } finally {
-      islandCalls--;
+      islandModel.done();
     }
   }
-  island ??= planIsland(answers, reroll);
+  // Only Claude's islands are kept: a planner stand-in (model busy, over its limit or down) is cheap to
+  // make again, and the next ask may get Claude's version.
+  if (!island) return planIsland(answers, reroll);
   if (islandCache.size > 500) islandCache.delete(islandCache.keys().next().value);
   islandCache.set(key, island);
   return island;

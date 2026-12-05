@@ -89,17 +89,21 @@ await test('a logged-in avatar claims an island, owns it after a reload, and wal
   await shot(page, 'claimed-walking');
 
   // A live update (here: saving the same look again) must not rebuild the island under the walking character.
-  const kept = await page.evaluate(async () => {
-    const island = window.__island;
+  const saved = await page.evaluate(async () => {
+    window.__islandBefore = window.__island;
     const view = await new Promise((resolve) => {
       const es = new EventSource('/api/stream');
       es.onmessage = (e) => { es.close(); resolve(JSON.parse(e.data)); };
     });
-    await fetch('/api/look', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(view.me.look) });
-    await new Promise((r) => setTimeout(r, 1500));
-    return window.__island === island;
+    window.__updatesBefore = window.__islandPageUpdates;
+    const res = await fetch('/api/look', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(view.me.look) });
+    return res.status;
   });
-  assert.ok(kept, 'a live update rebuilt the island');
+  assert.equal(saved, 200, 'saving the look should succeed');
+  // wait until the page itself has taken in a live update sent after the save, then let React finish
+  await page.waitForFunction(() => window.__islandPageUpdates > window.__updatesBefore, null, { timeout: 10000 });
+  await page.waitForTimeout(300);
+  assert.ok(await page.evaluate(() => window.__island === window.__islandBefore), 'a live update rebuilt the island');
   await page.close();
 });
 
@@ -118,11 +122,21 @@ await test('one tap on a world in the village opens it in 3D, with its visitors 
   // They rest a few seconds at each landmark, then walk to the next one.
   await page.waitForFunction(() => window.__island.state.visitors.some((p) => p.walking), null, { timeout: 20000 });
   await shot(page, 'village-world-3d');
+  // The wheel over the island scrolls the page instead of getting stuck on the canvas.
+  const canvas = await page.locator('#shown-world .island-stage canvas').boundingBox();
+  await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+  const scrolled = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, 300);
+  await page.waitForFunction((y) => scrollY > y, scrolled, { timeout: 5000 });
   // Tapping another world swaps the island; tapping it again closes it.
-  const other = page.locator('#grid .plot').nth(1);
+  await page.evaluate(() => { window.__firstIsland = window.__island; });
+  const other = page.locator('#grid .plot[aria-pressed="false"]').first();
+  const otherName = await other.locator('.name').innerText();
   await other.click();
+  await page.locator('#shown-world strong', { hasText: otherName }).waitFor();
+  await page.waitForFunction(() => window.__island && window.__island !== window.__firstIsland);
   await page.locator('#shown-world .island-stage canvas').waitFor();
-  await other.click();
+  await page.locator('#grid .plot[aria-pressed="true"]').click();
   assert.equal(await page.locator('#shown-world').count(), 0);
   await page.close();
 });

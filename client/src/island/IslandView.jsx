@@ -5,7 +5,7 @@ import './island.css'
 // Shows one island in 3D. Before it is claimed the camera circles it; once claimed, the owner's
 // flag goes up and the camera follows their character, who walks wherever the ground is tapped.
 // `visitors` ({ id, name, look }[]) walk around it too; with no `look`, they are the only people there.
-export default function IslandView({ recipe: recipeIn, look: lookIn = null, owner, claimed, visitors = [], className = '' }) {
+export default function IslandView({ recipe: recipeIn, look: lookIn = null, owner, claimed, visitors = [], className = '', embedded = false }) {
   // The live stream sends fresh objects on every update; only rebuild when the content changes.
   const recipeKey = JSON.stringify(recipeIn), lookKey = JSON.stringify(lookIn)
   const recipe = useMemo(() => JSON.parse(recipeKey), [recipeKey])
@@ -17,7 +17,7 @@ export default function IslandView({ recipe: recipeIn, look: lookIn = null, owne
 
   useEffect(() => {
     try {
-      island.current = mountIsland(box.current, recipe, look)
+      island.current = mountIsland(box.current, recipe, look, { embedded })
     } catch (e) {
       console.warn('3D island unavailable:', e)
       setFailed(true)
@@ -29,7 +29,7 @@ export default function IslandView({ recipe: recipeIn, look: lookIn = null, owne
       island.current = null
       delete window.__island
     }
-  }, [recipe, look])
+  }, [recipe, look]) // `embedded` never changes for a view
 
   useEffect(() => {
     if (!island.current) return

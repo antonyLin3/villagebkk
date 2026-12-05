@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import IslandView from './IslandView.jsx'
 import { BIOME_LABEL, LANDMARK_LABEL } from './recipe.js'
 import { randomLook } from '../look.js'
@@ -95,6 +95,8 @@ export default function IslandPage({ village }) {
   const me = village?.me
   const [answers, setAnswers] = useState(null)
   const [look] = useState(() => me?.look ?? randomLook())
+  // Counts live updates this page has taken in, so browser tests can wait for one.
+  useEffect(() => { window.__islandPageUpdates = (window.__islandPageUpdates ?? 0) + 1 }, [village])
 
   if (me?.island && !answers)
     return (
