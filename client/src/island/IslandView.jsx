@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { mountIsland } from './buildIsland.js'
+import { attachInteractions } from '../interactions/islandInteractions.js'
 import './island.css'
 
 // Shows one island in 3D. Before it is claimed the camera circles it; once claimed, the owner's
@@ -24,11 +25,15 @@ export default function IslandView({ recipe: recipeIn, look: lookIn = null, owne
       return undefined
     }
     window.__island = island.current // for debugging and browser tests
+    // Visitors head for landmarks that match their hobbies, and talk when they meet at one.
+    const detach = attachInteractions(island.current, { owner })
     return () => {
+      detach()
       island.current.dispose()
       island.current = null
       delete window.__island
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recipe, look])
 
   useEffect(() => {

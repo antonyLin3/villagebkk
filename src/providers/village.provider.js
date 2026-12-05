@@ -326,8 +326,8 @@ run();
 // register-form answers; the answers themselves never leave the server, only the lines do.
 const talkSpend = []; // times of recent model calls, to cap spend whatever the crowd does
 const firstHobby = (a) => a.hobbies.split(',')[0].trim();
-function plainTalk(a, b, host, thing, timesMet) {
-  const label = THINGS[thing]?.label;
+function plainTalk(a, b, host, thing, timesMet, place) {
+  const label = THINGS[thing]?.label ?? place?.toLowerCase();
   const loud = (x) => energyFrom(x.personality) > 0.5;
   const one = (list) => list[randomBytes(1)[0] % list.length];
   const hobbyOf = (x) => one(x.hobbies.split(',').map((h) => h.trim()).filter(Boolean));
@@ -356,15 +356,16 @@ export async function talk(input) {
   if (!a || !b || a === b) throw fail(400, 'Name two different avatars.');
   const host = byName(text(input?.host, 30)) ?? a;
   const thing = THINGS[input?.thing] ? input.thing : null;
+  const place = text(input?.place, 40) || null; // a landmark on the host's island, e.g. "Bakery"
   const timesMet = Math.max(0, Math.min(99, Number(input?.timesMet) || 0));
   const memories = Array.isArray(input?.memories) ? input.memories.slice(-3).map((m) => text(m, 120)).filter(Boolean) : [];
   const now = Date.now();
   while (talkSpend.length && now - talkSpend[0] > 60_000) talkSpend.shift();
   if (talkSpend.length < 20) {
     talkSpend.push(now);
-    const out = await writeTalk(a, b, { host, thing, timesMet, memories });
+    const out = await writeTalk(a, b, { host, thing, place, timesMet, memories });
     const lines = out?.lines?.filter((l) => [a.name, b.name].includes(l.speaker) && l.line).slice(0, 8);
     if (lines?.length >= 2) return { lines, did: text(out.did, 60) || 'spent time together', headline: text(out.headline, 80) || `${a.name} & ${b.name}`, by: 'claude' };
   }
-  return plainTalk(a, b, host, thing, timesMet);
+  return plainTalk(a, b, host, thing, timesMet, place);
 }

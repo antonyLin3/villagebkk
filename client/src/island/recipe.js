@@ -26,7 +26,7 @@ const BIOME_WORDS = {
   snow: ['snow', 'ice', 'winter', 'cold', 'ski', 'skiing', 'mountain', 'cozy', 'penguin', 'frozen', 'christmas', 'arctic'],
   candy: ['candy', 'sweet', 'cake', 'dessert', 'bake', 'baking', 'pink', 'cute', 'kawaii', 'sugar', 'chocolate', 'bakery', 'cookie', 'pastel'],
 }
-const LANDMARK_WORDS = {
+export const LANDMARK_WORDS = {
   treehouse: ['treehouse', 'tree', 'climb', 'forest'],
   teaHut: ['tea', 'matcha'],
   campfire: ['camp', 'camping', 'campfire', 'bonfire', 'story', 'stories'],

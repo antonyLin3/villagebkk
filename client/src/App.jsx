@@ -420,6 +420,7 @@ function Village({ village }) {
                 planIsland({ name: shown.owner, world: `${shown.name} ${shown.look}`, hobbies: shown.happens })
               }
               visitors={shown.here}
+              owner={shown.owner}
             />
           </Suspense>
           <strong>{shown.name}</strong>

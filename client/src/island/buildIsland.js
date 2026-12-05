@@ -335,6 +335,8 @@ function decor(biome, p, r, anim) {
 
 /* ---------- the island ---------- */
 // `look` is the owner's character; pass null for an island with only visitors on it (see setVisitors).
+export { textSprite }
+
 export function mountIsland(container, recipe, look, { onTap } = {}) {
   const r = rng(recipe.seed)
   const B = BIOME[recipe.biome]
@@ -573,6 +575,9 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
   }
 
   /* ---------- visitors: other avatars wandering the island, each with a name tag ---------- */
+  // Hooks for the interaction layer (client/src/interactions/islandInteractions.js): where visitors go next, and a per-frame step.
+  let pickStop = null
+  const frameHooks = []
   const MAX_VISITORS = 12
   const crowd = new Map() // key -> { g, target, idle }
   // Character geometry and materials are shared between characters; only the name tag is this visitor's own.
@@ -594,7 +599,7 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
       g.rotation.y = Math.random() * Math.PI * 2
       g.visible = false
       scene.add(g)
-      crowd.set(key, { g, target: null, idle: Math.random() * 2 })
+      crowd.set(key, { g, target: null, idle: Math.random() * 2, info: v })
     }
     for (const [key, c] of crowd) if (!keep.has(key)) { scene.remove(c.g); disposeTag(c.g); crowd.delete(key) }
   }
@@ -717,13 +722,15 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
           diff = Math.atan2(Math.sin(diff), Math.cos(diff))
           c.g.rotation.y += diff * Math.min(1, dt * 10)
         }
-      } else if ((c.idle -= dt) <= 0 && !still) c.target = randomStop()
+      } else if ((c.idle -= dt) <= 0 && !still && !c.busy) c.target = pickStop?.(c) ?? randomStop()
       const moving = !!c.target && !still
       c.g.position.y = heightAt(c.g.position.x, c.g.position.z) + island.position.y + (moving ? Math.abs(Math.sin(t * 9)) * 0.08 : 0)
       c.g.userData.arms?.forEach((arm, i) => {
         arm.rotation.x = moving ? Math.sin(t * 9 + i * Math.PI) * 0.7 : Math.sin(t * 2 + i * Math.PI) * 0.12
       })
     }
+
+    for (const f of frameHooks) f(t, dt)
 
     // Particles drift.
     const pa = pgeo.attributes.position
@@ -762,6 +769,13 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
     walkTo: (x, z) => walkTo(x, z, true),
     setWander(on) { wander = on },
     setVisitors,
+    interactions: {
+      crowd,
+      visits,
+      clampToIsland,
+      setPicker(fn) { pickStop = fn },
+      onFrame(fn) { frameHooks.push(fn) },
+    },
     get state() {
       return { mode, walking, target: target && [target.x, target.y], position: [me.position.x, me.position.z], visible: me.visible, flag: !!flag, landmarks: visits.map((v) => v.name),
         visitors: [...crowd.values()].map((c) => ({ visible: c.g.visible, walking: !!c.target, position: [c.g.position.x, c.g.position.z] })) }

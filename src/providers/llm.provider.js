@@ -141,12 +141,12 @@ export async function inventIsland(answers, reroll = 0) {
 }
 // The conversation two avatars have when they meet: short spoken lines written from what each
 // participant typed in the register form, about one thing in the world they are standing in.
-export async function writeTalk(a, b, { host, thing, timesMet, memories }) {
-  const label = THINGS[thing]?.label
+export async function writeTalk(a, b, { host, thing, place, timesMet, memories }) {
+  const label = THINGS[thing]?.label ?? place?.toLowerCase()
   const text = await ask(
     `${describe(a)}\n${describe(b)}\n<world name="${host.world.name}" owner="${host.name}">looks like: ${host.world.look}</world>\n\n` +
       `${a.name} and ${b.name} meet in ${host.name}'s world` +
-      `${label ? `, next to the ${label} ${host.name} put there` : ''}. They have met ${timesMet} time(s) before` +
+      `${label ? `, at the ${label} there` : ''}. They have met ${timesMet} time(s) before` +
       `${memories?.length ? `; earlier they ${memories.join('; ')}` : ''}.\n` +
       `Write what they say to each other: 5 or 6 short spoken lines, alternating, starting with ${a.name}. ` +
       `Each speaker sounds like their personality and brings up their own hobbies in their own words. ` +
