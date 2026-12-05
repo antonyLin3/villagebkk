@@ -116,7 +116,17 @@ export function register(input) {
 // so Claude is only used a few calls at a time; beyond that, and whenever the model is unavailable,
 // the word-matching planner answers instantly. Previews are not saved: claiming one is.
 const ISLAND_AI_AT_ONCE = 3;
+const ISLAND_AI_PER_WINDOW = 40; // and at most this many per window, however many people ask
+const ISLAND_AI_WINDOW_MS = 10 * 60_000;
 let islandCalls = 0;
+let windowStart = 0, windowCalls = 0;
+function mayAskModel() {
+  const now = Date.now();
+  if (now - windowStart > ISLAND_AI_WINDOW_MS) { windowStart = now; windowCalls = 0; }
+  if (islandCalls >= ISLAND_AI_AT_ONCE || windowCalls >= ISLAND_AI_PER_WINDOW) return false;
+  windowCalls++;
+  return true;
+}
 const islandCache = new Map();
 function islandAnswers(input) {
   const answers = {
@@ -133,11 +143,12 @@ function islandAnswers(input) {
 }
 export async function previewIsland(input) {
   const answers = islandAnswers(input);
-  const reroll = Number.isInteger(input?.reroll) && input.reroll >= 0 && input.reroll < 50 ? input.reroll : 0;
+  // rerolls cycle through 50 takes, so asking again and again cannot fill the cache
+  const reroll = Number.isInteger(input?.reroll) && input.reroll >= 0 ? input.reroll % 50 : 0;
   const key = JSON.stringify([answers, reroll]);
   if (islandCache.has(key)) return islandCache.get(key);
   let island = null;
-  if (islandCalls < ISLAND_AI_AT_ONCE) {
+  if (mayAskModel()) {
     islandCalls++;
     try {
       const made = await inventIsland(answers, reroll);
