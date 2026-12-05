@@ -167,6 +167,9 @@ export function register(input) {
 // the word-matching planner answers instantly. Previews are not saved: claiming one is.
 // at most 3 at a time and 40 in any ten minutes, however many people ask
 const islandModel = rateGate({ atOnce: 3, perWindow: 40, windowMs: 10 * 60_000 });
+// After Claude fails (down, timing out), skip it for a minute instead of making every preview wait on it.
+const ISLAND_AI_COOLDOWN_MS = 60_000;
+let islandModelDownUntil = 0;
 const islandCache = new Map();
 function islandAnswers(input) {
   const answers = {
@@ -188,12 +191,13 @@ export async function previewIsland(input) {
   const key = JSON.stringify([answers, reroll]);
   if (islandCache.has(key)) return islandCache.get(key);
   let island = null;
-  if (islandModel.take()) {
+  if (Date.now() >= islandModelDownUntil && islandModel.take()) {
     try {
       const made = await inventIsland(answers, reroll);
       island = cleanIsland(made && { ...made, seed: hashSeed(`${answers.name}|${answers.world}|${reroll}`) });
     } catch (e) {
       console.error('Island invention failed, using the planner:', e.message);
+      islandModelDownUntil = Date.now() + ISLAND_AI_COOLDOWN_MS;
     } finally {
       islandModel.done();
     }
