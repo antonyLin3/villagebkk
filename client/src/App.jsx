@@ -1,8 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { SKINS, HAIR, OUTFITS, ACCESSORIES, randomLook } from './look.js';
 import { mountPreview, portrait } from './character.js';
 import './app.css';
+
+// Loaded only on its own page: the city is large, and its stylesheet takes over the whole screen.
+const CityView = lazy(() => import('./city/CityView.jsx'));
+
+function City() {
+  const [health, setHealth] = useState('checking…');
+  useEffect(() => {
+    fetch('/health')
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((data) => setHealth(data.status))
+      .catch(() => setHealth('offline'));
+  }, []);
+  return (
+    <Suspense>
+      <CityView status={health} />
+    </Suspense>
+  );
+}
 
 // One row of choices for a part of the character, built from the same lists the server checks against.
 function Chips({ part, legend, values, swatches, look, setLook }) {
@@ -136,6 +154,9 @@ function Menu() {
         <p className="dim">See everyone who lives here.</p>
         <a className="go" href="/world">
           Visualize the world
+        </a>
+        <a className="plain" href="/city">
+          Explore the 3D city
         </a>
       </section>
     </main>
@@ -410,8 +431,9 @@ export default function App() {
   }, [session]);
   const signedIn = () => setSession(session + 1);
 
-  // ponytail: four pages told apart by the address, with plain links between them. Add a router if this grows.
+  // ponytail: five pages told apart by the address, with plain links between them. Add a router if this grows.
   const page = location.pathname;
+  if (page === '/city') return <City />;
   if (page !== '/register' && page !== '/login' && page !== '/world') return <Menu />;
   if (!village) return null;
   if (page === '/world' || village.me) return <Village village={village} />;
