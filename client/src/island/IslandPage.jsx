@@ -32,7 +32,7 @@ export function IslandClaim({ answers, look, onClaimed }) {
     setError('')
     setClaimed(false)
     try {
-      setRecipe(await call('POST', { ...answers, reroll: n }))
+      setRecipe(await call('POST', { ...answers, reroll: n % 50 })) // the server cycles through 50 takes
       setReroll(n)
     } catch (e) {
       setError(e.message)
