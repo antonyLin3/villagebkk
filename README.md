@@ -73,6 +73,11 @@ Design mockups are in `docs/design/`.
 `npm test` runs the simulation and look tests. Browser tests for the city: with the dev
 server running, `cd client && npm run test:e2e` (first time: `npx playwright install chromium`).
 
+## Personal islands
+
+Open http://localhost:5173/island to try it: describe a world and a 3D island is made for you, which you can
+claim and walk on. See `docs/ISLAND.md` for how it works and how to hook it into the registration form.
+
 ## Not built yet
 
 - A PIN or join code. Login asks only for the avatar's name, so anyone who knows

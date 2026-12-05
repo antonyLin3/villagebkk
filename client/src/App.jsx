@@ -6,6 +6,7 @@ import './app.css';
 
 // Loaded only on its own page: the city is large, and its stylesheet takes over the whole screen.
 const CityView = lazy(() => import('./city/CityView.jsx'));
+const IslandPage = lazy(() => import('./island/IslandPage.jsx'));
 
 function City({ avatars }) {
   const [health, setHealth] = useState('checking…');
@@ -465,9 +466,10 @@ export default function App() {
   }, []);
   const toMe = () => location.assign('/me'); // a fresh page reconnects the stream as the new avatar
 
-  // ponytail: five pages told apart by the address, with plain links between them. Add a router if this grows.
+  // ponytail: six pages told apart by the address, with plain links between them. Add a router if this grows.
   const page = location.pathname;
   if (page === '/world') return <City avatars={village?.worlds.flatMap((w) => w.here)} />;
+  if (page === '/island') return village === undefined ? null : <Suspense><IslandPage village={village} /></Suspense>;
   if (!['/register', '/login', '/me'].includes(page)) return <Menu me={village?.me} />;
   if (!village) return null;
   // The login form always shows, so someone with an avatar can switch to another one.

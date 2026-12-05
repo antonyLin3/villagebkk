@@ -3,7 +3,8 @@ import { randomBytes, createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Avatar } from '../models/avatar.model.js';
 import { tick, bondKey } from './sim.provider.js';
-import { inventLook, inventWorld, tellMeeting, SHAPES } from './llm.provider.js';
+import { inventIsland, inventLook, inventWorld, tellMeeting, SHAPES } from './llm.provider.js';
+import { planIsland, cleanIsland, hashSeed } from '../../client/src/island/recipe.js';
 // The page builds its pickers from the same lists, so the two cannot drift apart.
 import { cleanBoxes, cleanLook, randomLook, colour } from '../../client/src/look.js';
 
@@ -75,13 +76,16 @@ export function views(ids) {
     id: a.id,
     owner: a.name,
     ...a.world,
+    island: a.island ?? null,
     here: (here[a.id] ?? []).map((o) => ({ id: o.id, name: o.name, look: o.look })),
   }));
   return ids.map((id) => {
     const me = state.avatars[id];
     return {
       // `prompted` is false for the demo neighbours, who have no description for Claude to build from.
-      me: me ? { id, name: me.name, look: me.look, building: building.has(id), prompted: Boolean(me.appearance) } : null,
+      me: me
+        ? { id, name: me.name, look: me.look, island: me.island ?? null, building: building.has(id), prompted: Boolean(me.appearance) }
+        : null,
       worlds,
       events: me
         ? state.events.filter((e) => e.who.includes(id)).slice(-50).reverse().map(({ t, text }) => ({ t, text }))
@@ -157,6 +161,58 @@ export function register(input) {
   return token;
 }
 
+// Island recipes. Anyone can ask for a preview (the registration flow does it before the avatar exists),
+// so Claude is only used a few calls at a time; beyond that, and whenever the model is unavailable,
+// the word-matching planner answers instantly. Previews are not saved: claiming one is.
+const ISLAND_AI_AT_ONCE = 3;
+let islandCalls = 0;
+const islandCache = new Map();
+function islandAnswers(input) {
+  const answers = {
+    name: text(input?.name, 30),
+    personality: text(input?.personality, 500),
+    hobbies: text(input?.hobbies, 200),
+    world: text(input?.world, 300),
+  };
+  if (!answers.name || !answers.world)
+    throw fail(400, 'Give a name (up to 30 characters) and describe your world (up to 300).');
+  answers.personality ??= '';
+  answers.hobbies ??= '';
+  return answers;
+}
+export async function previewIsland(input) {
+  const answers = islandAnswers(input);
+  const reroll = Number.isInteger(input?.reroll) && input.reroll >= 0 && input.reroll < 50 ? input.reroll : 0;
+  const key = JSON.stringify([answers, reroll]);
+  if (islandCache.has(key)) return islandCache.get(key);
+  let island = null;
+  if (islandCalls < ISLAND_AI_AT_ONCE) {
+    islandCalls++;
+    try {
+      const made = await inventIsland(answers, reroll);
+      island = cleanIsland(made && { ...made, seed: hashSeed(`${answers.name}|${answers.world}|${reroll}`) });
+    } catch (e) {
+      console.error('Island invention failed, using the planner:', e.message);
+    } finally {
+      islandCalls--;
+    }
+  }
+  island ??= planIsland(answers, reroll);
+  if (islandCache.size > 500) islandCache.delete(islandCache.keys().next().value);
+  islandCache.set(key, island);
+  return island;
+}
+
+// Claiming makes the island this avatar's own. Its world keeps working as before; the island is how it looks in 3D.
+export function claimIsland(me, input) {
+  const island = cleanIsland(input);
+  if (!island) throw fail(400, 'That island recipe is not valid. Generate it again.');
+  me.island = island;
+  save();
+  changed();
+  return island;
+}
+
 // ponytail: the name is the only credential, so anyone who knows a name can log in as that avatar,
 // read its feed and change its look and world. Add a PIN or a join code if that starts to matter.
 // Logging in moves the avatar to this phone: the phone it was on before is logged out.
@@ -228,6 +284,7 @@ if (process.argv.includes('--demo') && !Object.keys(state.avatars).length) {
   ]) {
     const avatar = new Avatar({ name, personality, hobbies, look: randomLook() });
     avatar.world = plainWorld(avatar);
+    avatar.island = planIsland({ name, personality, hobbies, world: hobbies });
     state.avatars[avatar.id] = avatar;
   }
 }

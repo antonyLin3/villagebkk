@@ -1,4 +1,4 @@
-import { build, findByToken, login, logout, onChange, register, setLook, setWorld, views } from '../providers/village.provider.js';
+import { build, claimIsland, findByToken, login, logout, onChange, previewIsland, register, setLook, setWorld, views } from '../providers/village.provider.js';
 
 // Controller: HTTP in, HTTP out. No logic here.
 // express.json() only parses JSON bodies, so a cross-site form post arrives empty and fails validation.
@@ -60,3 +60,13 @@ const mine = (change) => (req, res) => {
 export const putWorld = mine(setWorld);
 export const postRebuild = mine(build);
 export const putLook = mine(setLook);
+
+// Any phone can preview an island (registration does it before the avatar exists); only an avatar can claim one.
+export async function createIslandPreview(req, res) {
+  res.json(await previewIsland(req.body));
+}
+export function putIsland(req, res) {
+  const me = whoami(req);
+  if (!me) return res.status(401).json({ error: 'Create an avatar or log in before claiming an island.' });
+  res.json(claimIsland(me, req.body));
+}

@@ -2,6 +2,7 @@
 // telling the story of a meeting. All return null when the model is unavailable
 // or declines, and the caller falls back to plain template text.
 import Anthropic from '@anthropic-ai/sdk'
+import { BIOMES, TIMES, LANDMARKS } from '../../client/src/island/recipe.js'
 
 export const SHAPES = ['hills', 'islands', 'towers', 'forest']
 
@@ -103,4 +104,33 @@ export function tellMeeting(a, b, host, timesMetBefore) {
       `${a.name} and ${b.name} just ran into each other in this world. They have met ${timesMetBefore} time(s) before. ` +
       `Tell what happens between them in two or three short sentences, in the present tense. Plain text only.`,
   )
+}
+
+// Turns a participant's answers into the recipe for their own small island. The page builds the
+// island in 3D from the recipe, so the model only picks from fixed lists (checked again by cleanIsland).
+export async function inventIsland(answers, reroll = 0) {
+  const text = await ask(
+    `<avatar name="${answers.name}">personality: ${answers.personality}\nhobbies: ${answers.hobbies}</avatar>\n` +
+      `<world>${answers.world}</world>\n\n` +
+      'Design the small floating island that will belong to this avatar, based mostly on how they describe their world, ' +
+      'then on their hobbies and personality. Pick the biome that fits best, and 3 or 4 landmarks that match their hobbies, ' +
+      'so other avatars have something to visit and do with them.' +
+      (reroll ? ` This is take number ${reroll + 1}: make it noticeably different from the obvious first choice.` : ''),
+    {
+      type: 'json_schema',
+      schema: {
+        type: 'object',
+        properties: {
+          biome: { type: 'string', enum: BIOMES },
+          timeOfDay: { type: 'string', enum: TIMES },
+          name: { type: 'string', description: 'Island name, at most 4 words, may include the avatar name' },
+          tagline: { type: 'string', description: 'One short, warm sentence about the island, at most 20 words' },
+          landmarks: { type: 'array', items: { type: 'string', enum: LANDMARKS }, minItems: 3, maxItems: 4 },
+        },
+        required: ['biome', 'timeOfDay', 'name', 'tagline', 'landmarks'],
+        additionalProperties: false,
+      },
+    },
+  )
+  return text && JSON.parse(text)
 }

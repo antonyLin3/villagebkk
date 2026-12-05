@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createAvatar, createLogin, createLogout, postRebuild, getStream, putLook, putWorld } from '../controllers/village.controller.js';
+import { createAvatar, createIslandPreview, createLogin, createLogout, getStream, postRebuild, putIsland, putLook, putWorld } from '../controllers/village.controller.js';
 
 const router = Router();
 // Only this site's own pages may change anything. Browsers say where a request comes from; a page on
@@ -19,5 +19,7 @@ router.post('/logout', createLogout);
 router.post('/rebuild', postRebuild);
 router.put('/world', putWorld);
 router.put('/look', putLook);
+router.post('/island', createIslandPreview);
+router.put('/island', putIsland);
 
 export default router;
