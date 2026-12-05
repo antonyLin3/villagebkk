@@ -47,22 +47,29 @@ function Chips({ part, legend, values, swatches, look, setLook }) {
   );
 }
 
-// The character builder: the pickers and a 3D preview you can turn.
-function Builder({ look, setLook }) {
+// A 3D character on a canvas you can turn. Redrawn only when the look really changes, since the
+// live stream hands over a fresh copy of it every few seconds.
+function usePreview(look) {
   const [webgl, setWebgl] = useState(true);
   const stage = useRef();
   const show = useRef();
-
+  const key = JSON.stringify(look);
   useEffect(() => {
     if (!show.current) {
       try {
         show.current = mountPreview(stage.current);
       } catch {
-        return setWebgl(false); // no WebGL: the pickers still work
+        return setWebgl(false); // no WebGL: everything else still works
       }
     }
     show.current(look);
-  }, [look]);
+  }, [key]);
+  return [stage, webgl];
+}
+
+// The character builder: the pickers and a 3D preview you can turn.
+function Builder({ look, setLook }) {
+  const [stage, webgl] = usePreview(look);
 
   const shade = (part, label) => (
     <label>
@@ -75,7 +82,7 @@ function Builder({ look, setLook }) {
     <fieldset>
       <legend>Your character</legend>
       <canvas
-        id="stage"
+        className="stage"
         ref={stage}
         hidden={!webgl}
         role="img"
@@ -152,6 +159,11 @@ function Menu({ me }) {
         <a className="go" href={me ? '/me' : '/register'}>
           {me ? 'My avatar' : 'Register'}
         </a>
+        {me && (
+          <a className="plain" href="/register">
+            Create a new avatar
+          </a>
+        )}
         <a className="plain" href="/login">
           {me ? 'Log in as another avatar' : 'Log in with your avatar name'}
         </a>
@@ -334,6 +346,79 @@ const Face = ({ avatar, className }) => {
   );
 };
 
+// An avatar, big and turnable, with where it is right now. Yours first; the arrows step through everyone else.
+function Showcase({ me, worlds }) {
+  const everyone = worlds.flatMap((w) =>
+    w.here.map((a) => ({ ...a, where: w.id === a.id ? `At home in ${w.name}` : `Visiting ${w.name}` })),
+  );
+  const others = everyone.filter((a) => a.id !== me.id);
+  const [seen, setSeen] = useState(-1); // -1 is you
+  const shown = others[seen] ?? { ...me, ...everyone.find((a) => a.id === me.id), look: me.look };
+  const step = (by) => setSeen((i) => ((i + 1 + by + others.length + 1) % (others.length + 1)) - 1);
+  const [stage, webgl] = usePreview(shown.look);
+  return (
+    <section className="hero">
+      <canvas
+        className="stage"
+        ref={stage}
+        hidden={!webgl}
+        role="img"
+        tabIndex="0"
+        aria-label={`${shown.name} in 3D. Drag, or use the left and right arrow keys, to turn it.`}
+      />
+      {others.length > 0 && (
+        <>
+          <button type="button" className="hero-arrow prev" aria-label="Previous avatar" onClick={() => step(-1)}>
+            ‹
+          </button>
+          <button type="button" className="hero-arrow next" aria-label="Next avatar" onClick={() => step(1)}>
+            ›
+          </button>
+        </>
+      )}
+      <div className="hero-info" aria-live="polite">
+        <h1>{shown.name}</h1>
+        <p className="dim">{shown.where}</p>
+        {seen >= 0 && (
+          <button type="button" className="hero-back" onClick={() => setSeen(-1)}>
+            Back to me
+          </button>
+        )}
+        {seen < 0 && me.building && (
+          <p className="dim" role="status">
+            Claude is building your character and world. They will appear here in about half a minute.
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// The latest thing your avatar did, in one line. Open it for the rest.
+function Log({ me, events }) {
+  const [latest, ...older] = events;
+  const time = (e) => new Date(e.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (!latest) return <p className="card log dim">{me.name} is settling in. The first stories will show up here soon.</p>;
+  return (
+    <details className="card log">
+      <summary aria-live="polite">
+        <time>{time(latest)}</time>
+        <span>{latest.text}</span>
+      </summary>
+      {older.length > 0 && (
+        <ul id="feed">
+          {older.map((e, i) => (
+            <li key={older.length - i}>
+              <time>{time(e)}</time>
+              {e.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+
 // The village. Everyone sees the worlds and who is in them; someone with an avatar also sees
 // what it has been up to, its friends, and the two editors.
 // Only someone with an avatar gets here now: without one, /world shows the 3D city instead.
@@ -341,28 +426,20 @@ function Village({ village }) {
   const [selected, setSelected] = useState();
   const { me, worlds, events, friends } = village;
   const mine = me && worlds.find((w) => w.id === me.id);
-  const at = me && worlds.find((w) => w.here.some((a) => a.id === me.id));
   const shown = worlds.find((w) => w.id === selected);
-  const selfie = me && portrait(me.look);
 
   return (
-    <main className={me ? '' : 'wide'}>
+    <main className={me ? 'me' : 'wide'}>
       <Back />
       {me ? (
-        <div id="me">
-          {selfie && <img id="face" src={selfie} alt="" />}
-          <div>
-            <h1>{me.name}</h1>
-            <p className="dim" style={{ margin: 0 }}>
-              {at.id === me.id ? `is at home in ${mine.name}.` : `is visiting ${at.name}.`}
-            </p>
-            {me.building && (
-              <p className="dim" role="status" style={{ margin: 0 }}>
-                Claude is building your character and world. They will appear here in about half a minute.
-              </p>
-            )}
-          </div>
-        </div>
+        <>
+          <Showcase me={me} worlds={worlds} />
+          <a className="go enter" href="/world">
+            Enter the world
+          </a>
+          <h2>Latest</h2>
+          <Log me={me} events={events} />
+        </>
       ) : (
         <h1>The Village</h1>
       )}
@@ -403,19 +480,6 @@ function Village({ village }) {
 
       {me && (
         <>
-          <h2>What {me.name} has been up to</h2>
-          <div className="card">
-            <ul id="feed" aria-live="polite">
-              {events.map((e, i) => (
-                <li key={events.length - i}>
-                  <time>{new Date(e.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-                  {e.text}
-                </li>
-              ))}
-              {!events.length && <li className="dim">{me.name} is settling in. The first stories will show up here soon.</li>}
-            </ul>
-          </div>
-
           <h2>Friends</h2>
           <div className="card">
             <ul id="friends">
@@ -472,8 +536,8 @@ export default function App() {
   if (page === '/island') return village === undefined ? null : <Suspense><IslandPage village={village} /></Suspense>;
   if (!['/register', '/login', '/me'].includes(page)) return <Menu me={village?.me} />;
   if (!village) return null;
-  // The login form always shows, so someone with an avatar can switch to another one.
+  // The login and register forms always show, so someone with an avatar can switch to another one or make a new one.
   if (page === '/login') return <Login done={toMe} />;
-  if (village.me) return <Village village={village} />;
-  return page === '/me' ? <Login done={toMe} /> : <Register done={toMe} />;
+  if (page === '/register') return <Register done={toMe} />;
+  return village.me ? <Village village={village} /> : <Login done={toMe} />;
 }
