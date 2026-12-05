@@ -3,7 +3,7 @@ body { overflow: hidden; background: #bfe3f2; font-family: system-ui, -apple-sys
 .city { position: fixed; inset: 0; }
 .city-canvas { position: absolute; inset: 0; }
 .city-hud { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; pointer-events: none; }
-.pill { pointer-events: auto; background: rgba(255, 250, 240, .93); color: #5a3a22; border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 14px; box-shadow: 0 4px 14px rgba(0, 0, 0, .14); }
+.pill { display: inline-block; text-decoration: none; pointer-events: auto; background: rgba(255, 250, 240, .93); color: #5a3a22; border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 14px; box-shadow: 0 4px 14px rgba(0, 0, 0, .14); }
 button.pill { border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 14px; }
 .city-hint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 13px; white-space: nowrap; }
 .city-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: linear-gradient(#bfe3f2, #9fd38a); }
