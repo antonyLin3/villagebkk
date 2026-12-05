@@ -41,7 +41,10 @@ export default function CityView({ status }) {
         </div>
       )}
       <div className="city-hud">
-        <div className="pill">🏙️ Village BKK · {clock}{status ? ` · server ${status}` : ''}</div>
+        <div>
+          <a className="pill" href="/">← Menu</a>{' '}
+          <span className="pill">🏙️ Village BKK · {clock}{status ? ` · server ${status}` : ''}</span>
+        </div>
         {!failed && <div>
           <button className="pill" onClick={() => setTour((t) => !t)}>🎥 Tour: {tour ? 'on' : 'off'}</button>{' '}
           <button className="pill" onClick={() => setNight((n) => !n)}>{night ? '☀️ Day' : '🌙 Night'}</button>

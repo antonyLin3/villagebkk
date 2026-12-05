@@ -1,10 +1,10 @@
-// Browser test for the 3D city page.
-// Usage: start the app (npm run dev), then: BASE_URL=http://localhost:5173/city npm run test:e2e
+// Browser test for the 3D city on the show world page.
+// Usage: start the app (npm run dev), then: BASE_URL=http://localhost:5173/world npm run test:e2e
 // Uses Playwright's Chromium; set CHROMIUM_PATH to use another Chrome build.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
-const BASE = process.env.BASE_URL || 'http://localhost:5173/city';
+const BASE = process.env.BASE_URL || 'http://localhost:5173/world';
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -98,7 +98,7 @@ await test('cars move, and never share an intersection with cross traffic', asyn
   await page.close();
 });
 
-await test('without WebGL the page shows a fallback and keeps the server status', async () => {
+await test('without WebGL the page shows a fallback and keeps the back link and the server status', async () => {
   const ctx = await browser.newContext();
   await ctx.addInitScript(() => {
     const orig = HTMLCanvasElement.prototype.getContext;
@@ -112,10 +112,22 @@ await test('without WebGL the page shows a fallback and keeps the server status'
   await page.goto(BASE);
   await page.getByText("The 3D city can't run on this device").waitFor({ timeout: 15000 });
   await page.getByText(/server (ok|offline|checking)/).waitFor();
+  await page.getByRole('link', { name: /Menu/ }).waitFor();
   assert.equal(await page.getByRole('button').count(), 0, 'controls should be hidden');
   assert.equal(await page.locator('canvas').count(), 0);
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+await test('the menu opens the city, and the back link returns to the menu', async () => {
+  const page = await browser.newPage();
+  await page.goto(new URL('/', BASE).href);
+  await page.getByRole('link', { name: 'Visualize the world' }).click();
+  await page.waitForFunction(() => window.__city, null, { timeout: 30000 });
+  await page.getByRole('link', { name: /Menu/ }).click();
+  await page.getByRole('heading', { name: 'Join the village' }).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/');
+  await page.close();
 });
 
 await browser.close();
