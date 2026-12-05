@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import CityView from './city/CityView.jsx';
 
 export default function App() {
   const [health, setHealth] = useState('checking…');
@@ -7,13 +8,8 @@ export default function App() {
     fetch('/health')
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((data) => setHealth(data.status))
-      .catch((err) => setHealth(`unreachable (${err.message})`));
+      .catch(() => setHealth('offline'));
   }, []);
 
-  return (
-    <>
-      <h1>Hello, world!</h1>
-      <p>Server: {health}</p>
-    </>
-  );
+  return <CityView status={health} />;
 }
