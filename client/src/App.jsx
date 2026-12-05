@@ -130,6 +130,12 @@ const Send = ({ busy, error, children }) => (
   </>
 );
 
+const Back = () => (
+  <p>
+    <a href="/">← Menu</a>
+  </p>
+);
+
 function Menu() {
   // The QR opens the character creation page on a phone. A phone can't reach localhost,
   // so that is swapped for this machine's LAN address (set in vite.config.js).
@@ -155,9 +161,6 @@ function Menu() {
         <a className="go" href="/world">
           Visualize the world
         </a>
-        <a className="plain" href="/city">
-          Explore the 3D city
-        </a>
       </section>
     </main>
   );
@@ -168,6 +171,7 @@ function Register({ done }) {
   const [submit, busy, error] = useSubmit('POST', '/api/avatars', done);
   return (
     <main>
+      <Back />
       <h1>Create your avatar</h1>
       <p className="dim">
         It stands in for you: it gets its own piece of the village, wanders into other people's worlds, and makes
@@ -196,6 +200,7 @@ function Login({ done }) {
   const [submit, busy, error] = useSubmit('POST', '/api/login', done);
   return (
     <main>
+      <Back />
       <h1>Log in</h1>
       <p className="dim">
         Use the name you gave your avatar. New here? <a href="/register">Register</a>
@@ -318,6 +323,7 @@ const Face = ({ avatar, className }) => {
 
 // The village. Everyone sees the worlds and who is in them; someone with an avatar also sees
 // what it has been up to, its friends, and the two editors.
+// Only someone with an avatar gets here now: without one, /world shows the 3D city instead.
 function Village({ village }) {
   const [selected, setSelected] = useState();
   const { me, worlds, events, friends } = village;
@@ -328,9 +334,7 @@ function Village({ village }) {
 
   return (
     <main className={me ? '' : 'wide'}>
-      <p>
-        <a href="/">← Menu</a>
-      </p>
+      <Back />
       {me ? (
         <div id="me">
           {selfie && <img id="face" src={selfie} alt="" />}
@@ -431,12 +435,12 @@ export default function App() {
   }, [session]);
   const signedIn = () => setSession(session + 1);
 
-  // ponytail: five pages told apart by the address, with plain links between them. Add a router if this grows.
+  // ponytail: four pages told apart by the address, with plain links between them. Add a router if this grows.
   const page = location.pathname;
-  if (page === '/city') return <City />;
-  if (page !== '/register' && page !== '/login' && page !== '/world') return <Menu />;
+  if (page === '/world') return <City />;
+  if (page !== '/register' && page !== '/login') return <Menu />;
   if (!village) return null;
-  if (page === '/world' || village.me) return <Village village={village} />;
+  if (village.me) return <Village village={village} />;
   // MOCK: sign-up saves nothing yet, so there is no avatar to show; go and watch the village instead.
   // Once the server creates the avatar, pass `signedIn` here like Login does.
   return page === '/login' ? <Login done={signedIn} /> : <Register done={() => location.assign('/world')} />;
