@@ -14,4 +14,6 @@ app.use((err, req, res, next) => {
 });
 
 const port = process.env.PORT || 4000; // 3000 is taken by the Pulsar API locally
-app.listen(port, () => console.log(`villagebkk listening on :${port}`));
+// ponytail: on Vercel the app is a function (api/index.js) and the village lives in /tmp, so it resets when the function is recycled.
+if (!process.env.VERCEL) app.listen(port, () => console.log(`villagebkk listening on :${port}`));
+export default app;
