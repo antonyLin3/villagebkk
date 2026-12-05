@@ -2,11 +2,13 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { SKINS, HAIR, OUTFITS, ACCESSORIES, randomLook } from './look.js';
 import { mountPreview, portrait } from './character.js';
+import { planIsland } from './island/recipe.js';
 import './app.css';
 
 // Loaded only on its own page: the city is large, and its stylesheet takes over the whole screen.
 const CityView = lazy(() => import('./city/CityView.jsx'));
 const IslandPage = lazy(() => import('./island/IslandPage.jsx'));
+const IslandView = lazy(() => import('./island/IslandView.jsx'));
 
 function City({ avatars }) {
   const [health, setHealth] = useState('checking…');
@@ -343,6 +345,11 @@ function Village({ village }) {
   const mine = me && worlds.find((w) => w.id === me.id);
   const at = me && worlds.find((w) => w.here.some((a) => a.id === me.id));
   const shown = worlds.find((w) => w.id === selected);
+  const shownCard = useRef();
+  // One tap on a world opens it in 3D: bring it into view.
+  useEffect(() => {
+    if (selected) shownCard.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [selected]);
   const selfie = me && portrait(me.look);
 
   return (
@@ -369,6 +376,7 @@ function Village({ village }) {
 
       {me && <h2>The village</h2>}
       {!worlds.length && <p className="dim">Nobody lives here yet.</p>}
+      {worlds.length > 0 && <p className="dim">Tap a world to see it in 3D.</p>}
       <div id="grid">
         {worlds.map((w) => (
           <button
@@ -390,7 +398,18 @@ function Village({ village }) {
         ))}
       </div>
       {shown && (
-        <div className="card" style={{ marginTop: 10 }}>
+        <div className="card" id="shown-world" ref={shownCard} style={{ marginTop: 10 }}>
+          <Suspense fallback={<div className="island-stage village-island" />}>
+            <IslandView
+              className="village-island"
+              recipe={
+                // Worlds made before islands existed get one planned from what their world is like.
+                shown.island ??
+                planIsland({ name: shown.owner, world: `${shown.name} ${shown.look}`, hobbies: shown.happens })
+              }
+              visitors={shown.here}
+            />
+          </Suspense>
           <strong>{shown.name}</strong>
           <span className="dim"> · {shown.owner}'s world</span>
           <p>{shown.look}</p>

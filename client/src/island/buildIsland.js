@@ -334,6 +334,7 @@ function decor(biome, p, r, anim) {
 }
 
 /* ---------- the island ---------- */
+// `look` is the owner's character; pass null for an island with only visitors on it (see setVisitors).
 export function mountIsland(container, recipe, look, { onTap } = {}) {
   const r = rng(recipe.seed)
   const B = BIOME[recipe.biome]
@@ -537,9 +538,9 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
   }
 
   /* ---------- the owner's character and flag ---------- */
-  const me = buildCharacter(look)
+  const me = look ? buildCharacter(look) : Object.assign(new THREE.Group(), { userData: { arms: [] } })
   me.position.set(0, heightAt(0, 0), 0)
-  scene.add(me)
+  if (look) scene.add(me) // without an owner, `me` stays off the island and never shows
   me.visible = false
   let flag = null
   function plantFlag(name) {
@@ -563,9 +564,39 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
     target = new THREE.Vector2(cx, cz)
     if (byUser) userUntil = clock.elapsedTime + 8
   }
-  function nextStop() {
+  const randomStop = () => {
     const v = visits[Math.floor(Math.random() * visits.length)]
-    walkTo(v.x + (Math.random() - 0.5) * 1.2, v.z + (Math.random() - 0.5) * 1.2)
+    return clampToIsland(v.x + (Math.random() - 0.5) * 1.6, v.z + (Math.random() - 0.5) * 1.6)
+  }
+  function nextStop() {
+    walkTo(...randomStop())
+  }
+
+  /* ---------- visitors: other avatars wandering the island, each with a name tag ---------- */
+  const MAX_VISITORS = 12
+  const crowd = new Map() // key -> { g, target, idle }
+  // Character geometry and materials are shared between characters; only the name tag is this visitor's own.
+  const disposeTag = (g) => { const tag = g.userData.tag; tag.material.map.dispose(); tag.material.dispose() }
+  function setVisitors(list = []) {
+    const keep = new Set()
+    for (const v of list.slice(0, MAX_VISITORS)) {
+      const key = `${v.id}|${JSON.stringify(v.look ?? {})}`
+      keep.add(key)
+      if (crowd.has(key)) continue
+      const g = buildCharacter(v.look ?? {})
+      g.scale.setScalar(1.5) // big enough to pick out from the overview camera
+      const tag = textSprite(String(v.name ?? ''), { size: 0.9 })
+      tag.position.set(0, 2.6, 0)
+      g.add(tag)
+      g.userData.tag = tag
+      const [x, z] = randomStop()
+      g.position.set(x, heightAt(x, z), z)
+      g.rotation.y = Math.random() * Math.PI * 2
+      g.visible = false
+      scene.add(g)
+      crowd.set(key, { g, target: null, idle: Math.random() * 2 })
+    }
+    for (const [key, c] of crowd) if (!keep.has(key)) { scene.remove(c.g); disposeTag(c.g); crowd.delete(key) }
   }
 
   // Camera: an overview that slowly circles, or a third-person view following the character.
@@ -595,7 +626,7 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
       ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1)
       ray.setFromCamera(ndc, camera)
       const hit = ray.intersectObjects(tops)[0]
-      if (hit && me.visible) {
+      if (hit && look && me.visible) {
         walkTo(hit.point.x, hit.point.z, true)
         onTap?.()
       }
@@ -635,7 +666,8 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
       const k = Math.max(0, Math.min(1, (t - p.at) / 0.4))
       p.g.scale.setScalar(p.size * (k < 1 ? Math.max(0.001, k * (1.25 - 0.25 * k)) : 1))
     }
-    if (!me.visible && t > 0.9 + n * 0.25 + 0.3) me.visible = true
+    const ready = t > 0.9 + n * 0.25 + 0.3
+    if (look && !me.visible && ready) me.visible = true
     if (flag && flag.userData.drop < 1) {
       flag.userData.drop = Math.min(1, flag.userData.drop + dt * 2.5)
       flag.position.y = heightAt(1.6, -1.2) + (1 - flag.userData.drop) * 6
@@ -670,6 +702,29 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
       })
     }
 
+    // Visitors stroll between the landmarks, stopping a while at each.
+    for (const c of crowd.values()) {
+      if (!c.g.visible) { if (ready) c.g.visible = true; else continue }
+      if (c.target) {
+        const dx = c.target[0] - c.g.position.x, dz = c.target[1] - c.g.position.z
+        const d = Math.hypot(dx, dz)
+        if (d < 0.15) { c.target = null; c.idle = 2 + Math.random() * 4 }
+        else {
+          const step = Math.min(d, 2.6 * dt)
+          c.g.position.x += (dx / d) * step
+          c.g.position.z += (dz / d) * step
+          let diff = Math.atan2(dx, dz) - c.g.rotation.y
+          diff = Math.atan2(Math.sin(diff), Math.cos(diff))
+          c.g.rotation.y += diff * Math.min(1, dt * 10)
+        }
+      } else if ((c.idle -= dt) <= 0 && !still) c.target = randomStop()
+      const moving = !!c.target && !still
+      c.g.position.y = heightAt(c.g.position.x, c.g.position.z) + island.position.y + (moving ? Math.abs(Math.sin(t * 9)) * 0.08 : 0)
+      c.g.userData.arms?.forEach((arm, i) => {
+        arm.rotation.x = moving ? Math.sin(t * 9 + i * Math.PI) * 0.7 : Math.sin(t * 2 + i * Math.PI) * 0.12
+      })
+    }
+
     // Particles drift.
     const pa = pgeo.attributes.position
     for (let i = 0; i < pc; i++) {
@@ -698,16 +753,18 @@ export function mountIsland(container, recipe, look, { onTap } = {}) {
   return {
     plantFlag,
     follow(on = true) {
-      mode = on ? 'follow' : 'overview'
-      if (on) {
+      mode = on && look ? 'follow' : 'overview'
+      if (on && look) {
         me.visible = true
         yaw = Math.atan2(camera.position.x - me.position.x, camera.position.z - me.position.z)
       }
     },
     walkTo: (x, z) => walkTo(x, z, true),
     setWander(on) { wander = on },
+    setVisitors,
     get state() {
-      return { mode, walking, target: target && [target.x, target.y], position: [me.position.x, me.position.z], visible: me.visible, flag: !!flag, landmarks: visits.map((v) => v.name) }
+      return { mode, walking, target: target && [target.x, target.y], position: [me.position.x, me.position.z], visible: me.visible, flag: !!flag, landmarks: visits.map((v) => v.name),
+        visitors: [...crowd.values()].map((c) => ({ visible: c.g.visible, walking: !!c.target, position: [c.g.position.x, c.g.position.z] })) }
     },
     dispose() {
       renderer.setAnimationLoop(null)

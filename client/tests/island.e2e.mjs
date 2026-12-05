@@ -103,6 +103,30 @@ await test('a logged-in avatar claims an island, owns it after a reload, and wal
   await page.close();
 });
 
+await test('one tap on a world in the village opens it in 3D, with its visitors walking around', async () => {
+  const page = await ctx.newPage(); // still logged in as Mali
+  await page.goto(`${BASE}/me`);
+  await page.getByRole('heading', { name: 'Mali', exact: true }).waitFor();
+  const plot = page.locator('#grid .plot').filter({ has: page.locator('.here .dot') }).first();
+  await plot.click();
+  await page.locator('#shown-world .island-stage canvas').waitFor();
+  // Avatars keep travelling, so who is here can change while we watch; wait for anyone at all to show up.
+  await page.waitForFunction(() => {
+    const v = window.__island?.state.visitors;
+    return v?.length > 0 && v.every((p) => p.visible);
+  }, null, { timeout: 60000 });
+  // They rest a few seconds at each landmark, then walk to the next one.
+  await page.waitForFunction(() => window.__island.state.visitors.some((p) => p.walking), null, { timeout: 20000 });
+  await shot(page, 'village-world-3d');
+  // Tapping another world swaps the island; tapping it again closes it.
+  const other = page.locator('#grid .plot').nth(1);
+  await other.click();
+  await page.locator('#shown-world .island-stage canvas').waitFor();
+  await other.click();
+  assert.equal(await page.locator('#shown-world').count(), 0);
+  await page.close();
+});
+
 await test('no page errors', async () => assert.deepEqual(errors, []));
 await browser.close();
 if (failures) { console.log(`\n${failures} test(s) failed`); process.exit(1); }
